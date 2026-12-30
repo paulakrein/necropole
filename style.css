@@ -1,37 +1,69 @@
-
-* {
-    box-sizing: border-box;
+/* Paleta: mude as cores do jogo inteiro aqui */
+:root {
+  --fundo: #e9e9e9;
+  --painel: #ffffff;
+  --texto: #222222;
+  --linha: #9a9a9a;
+  --parede: #222222;
+  --casa: #ffffff;
+  --trajeto: #a8a8a8;
+  --inicio: #6e6e6e;
+  --moldura: #f4f4f4;
+  --simbolo: #333333;
 }
+
+* { box-sizing: border-box; }
 
 body {
-    margin: 0;
-    background: #141416;
-    color: #e8e4dc;
-    font-family: Arial, sans-serif;
+  margin: 0;
+  padding: 24px 16px;
+  background: var(--fundo);
+  color: var(--texto);
+  font-family: Arial, Helvetica, sans-serif;
 }
 
-header {
-    padding: 20px;
-    text-align: center;
-}
+h1 { margin: 0 0 24px; text-align: center; }
+h2 { margin: 0 0 16px; }
 
 main {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 20px;
-    padding: 20px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 20px;
 }
 
-#board {
-    width: min(100%, 600px);
-    aspect-ratio: 1;
-    background: #262628;
-    border: 1px solid #555;
+#tabuleiro { width: min(100%, 760px, 85vh); min-width: min(100%, 320px); }
+#tabuleiro svg { display: block; width: 100%; height: auto; }
+
+#painel {
+  flex: 0 1 280px;
+  padding: 20px;
+  background: var(--painel);
+  border: 1px solid var(--linha);
 }
 
-#game-panel {
-    width: 280px;
-    padding: 20px;
-    background: #262628;
+/* Tabuleiro */
+.moldura { fill: var(--moldura); stroke: var(--parede); stroke-width: 2; }
+.moldura-canto { stroke: var(--parede); stroke-width: 2; }
+
+.casa rect { fill: var(--casa); stroke: var(--linha); stroke-width: 1; }
+.trajeto rect, .inicio rect { fill: var(--trajeto); }
+.inicio path { fill: var(--inicio); }
+
+.parede line { stroke: var(--parede); stroke-width: 3; stroke-linecap: round; }
+
+.tesouro text {
+  fill: var(--simbolo);
+  font-size: 32px;
+  text-anchor: middle;
+  dominant-baseline: central;
 }
+.altar path { fill: none; stroke: var(--simbolo); stroke-width: 2.5; }
+
+.degrau-1 { fill: #333333; }
+.degrau-2 { fill: #6e6e6e; }
+.degrau-3 { fill: #a8a8a8; }
+.degrau-4 { fill: #d6d6d6; }
+
+.borda { fill: none; stroke: var(--parede); stroke-width: 3; }

@@ -1,24 +1,27 @@
-
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Necrópole</title>
-    <link rel="stylesheet" href="style.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Necrópole</title>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <header>
+    <h1>Necrópole</h1>
+  </header>
 
-    <header>
-        <h1>Necrópole</h1>
-    </header>
+  <main>
+    <!-- O tabuleiro é desenhado aqui por script.js -->
+    <section id="tabuleiro"></section>
 
-    <main>
-        <section id="board"></section>
-        <aside id="game-panel"></aside>
-    </main>
+    <aside id="painel">
+      <h2>Partida</h2>
+      <p>Rodada: <span id="rodada">1</span></p>
+    </aside>
+  </main>
 
-    <script src="game.js"></script>
-    <script src="script.js"></script>
+  <script src="game.js"></script>
+  <script src="script.js"></script>
 </body>
 </html>
