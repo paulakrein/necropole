@@ -51,7 +51,7 @@ main {
 .trajeto rect, .inicio rect { fill: var(--trajeto); }
 .inicio path { fill: var(--inicio); }
 
-.parede line { stroke: var(--parede); stroke-width: 3; stroke-linecap: round; }
+.parede line, .fecho line { stroke: var(--parede); stroke-width: 3; stroke-linecap: round; }
 
 .tesouro text {
   fill: var(--simbolo);

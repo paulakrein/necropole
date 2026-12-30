@@ -21,6 +21,17 @@ function giroDaEscada(linha, coluna) {
   return coluna === 0 ? 270 : 180;
 }
 
+// Parede que fecha a câmara no lado externo da casa do tesouro
+function fechoDoTesouro(linha, coluna) {
+  const [dl, dc] = direcaoDaCamara(linha, coluna);
+  if (dl !== 0) {
+    const y = dl > 0 ? 0 : CASA;
+    return `<line x1="0" y1="${y}" x2="${CASA}" y2="${y}"/>`;
+  }
+  const x = dc > 0 ? 0 : CASA;
+  return `<line x1="${x}" y1="0" x2="${x}" y2="${CASA}"/>`;
+}
+
 function conteudo(letra, linha, coluna) {
   switch (letra) {
     case "?": return `<text x="30" y="31">?</text>`;
@@ -48,6 +59,9 @@ function desenharTabuleiro() {
         paredes += `${abre}${fundo}${conteudo(letra)}</g>`;
       } else {
         casas += `${abre}${fundo}${conteudo(letra, linha, coluna)}</g>`;
+        if (tipo === "tesouro") {
+          paredes += `<g class="fecho" transform="translate(${x} ${y})">${fechoDoTesouro(linha, coluna)}</g>`;
+        }
       }
     });
   });
