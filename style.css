@@ -10,6 +10,7 @@
   --inicio: #6e6e6e;
   --moldura: #f4f4f4;
   --simbolo: #333333;
+  --destaque: #111111;
 }
 
 * { box-sizing: border-box; }
@@ -24,6 +25,7 @@ body {
 
 h1 { margin: 0 0 24px; text-align: center; }
 h2 { margin: 0 0 16px; }
+p { margin: 0 0 12px; }
 
 main {
   display: flex;
@@ -33,8 +35,7 @@ main {
   gap: 20px;
 }
 
-#tabuleiro { width: min(100%, 760px, 85vh); min-width: min(100%, 320px); }
-#tabuleiro svg { display: block; width: 100%; height: auto; }
+/* ---------- Painel ---------- */
 
 #painel {
   flex: 0 1 280px;
@@ -43,27 +44,95 @@ main {
   border: 1px solid var(--linha);
 }
 
-/* Tabuleiro */
+.botoes { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+
+button {
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 1px solid var(--texto);
+  background: var(--painel);
+  color: var(--texto);
+  font: inherit;
+  cursor: pointer;
+}
+button:hover { background: var(--fundo); }
+button.principal,
+button[aria-pressed="true"] { background: var(--texto); color: var(--painel); }
+button.discreto { border-color: var(--linha); }
+button:focus-visible { outline: 3px solid var(--inicio); outline-offset: 2px; }
+
+.jogadores { margin: 0 0 16px; padding: 0; list-style: none; border-top: 1px solid var(--linha); }
+.jogadores li {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--linha);
+}
+.jogadores .ativo { font-weight: bold; }
+
+/* ---------- Tabuleiro ---------- */
+
+#tabuleiro { width: min(100%, 760px, 85vh); min-width: min(100%, 320px); }
+#tabuleiro svg { display: block; width: 100%; height: auto; }
+
 .moldura { fill: var(--moldura); stroke: var(--parede); stroke-width: 2; }
 .moldura-canto { stroke: var(--parede); stroke-width: 2; }
+.borda { fill: none; stroke: var(--parede); stroke-width: 3; }
 
 .casa rect { fill: var(--casa); stroke: var(--linha); stroke-width: 1; }
 .trajeto rect, .inicio rect { fill: var(--trajeto); }
 .inicio path { fill: var(--inicio); }
-
-.parede line, .fecho line { stroke: var(--parede); stroke-width: 3; stroke-linecap: round; }
-
-.tesouro text {
-  fill: var(--simbolo);
-  font-size: 32px;
-  text-anchor: middle;
-  dominant-baseline: central;
-}
 .altar path { fill: none; stroke: var(--simbolo); stroke-width: 2.5; }
+.parede line, .fecho line { stroke: var(--parede); stroke-width: 3; stroke-linecap: round; }
 
 .degrau-1 { fill: #333333; }
 .degrau-2 { fill: #6e6e6e; }
 .degrau-3 { fill: #a8a8a8; }
 .degrau-4 { fill: #d6d6d6; }
 
-.borda { fill: none; stroke: var(--parede); stroke-width: 3; }
+.marcador {
+  fill: var(--simbolo);
+  font-size: 32px;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+.marcador.triangulo { font-size: 21px; }
+
+.destino {
+  fill: rgba(255, 255, 255, 0.55);
+  stroke: var(--destaque);
+  stroke-width: 4;
+  cursor: pointer;
+}
+.destino:hover { fill: rgba(255, 255, 255, 0.85); }
+.ao-alcance {
+  fill: rgba(0, 0, 0, 0.08);
+  stroke: var(--destaque);
+  stroke-width: 3;
+  stroke-dasharray: 6 4;
+  pointer-events: none;
+}
+
+/* ---------- Peões ---------- */
+
+.peao { transition: transform 0.16s linear; pointer-events: none; }
+.peao circle { stroke: #111111; stroke-width: 2; }
+.peao text {
+  font-size: 15px;
+  font-weight: bold;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+.peao-1 circle { fill: #111111; }
+.peao-1 text { fill: #ffffff; }
+.peao-2 circle { fill: #ffffff; }
+.peao-2 text { fill: #111111; }
+.peao-3 circle { fill: #5c5c5c; }
+.peao-3 text { fill: #ffffff; }
+.peao-4 circle { fill: #d2d2d2; }
+.peao-4 text { fill: #111111; }
+.peao.da-vez circle { stroke-width: 4; }
+
+@media (prefers-reduced-motion: reduce) {
+  .peao { transition: none; }
+}

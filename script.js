@@ -1,15 +1,25 @@
-// script.js: desenha o tabuleiro na página, a partir do mapa em game.js
+// script.js: tela do jogo (tabuleiro, peões e painel)
 
 const CASA = 60;      // lado de cada casa
 const MOLDURA = 50;   // largura da moldura
 const LADO = MAPA.length * CASA;
 const TOTAL = LADO + 2 * MOLDURA;
+const PASSO_MS = 180; // duração de cada passo do peão
 
-// Espiral quadrada do altar
+const elTabuleiro = document.getElementById("tabuleiro");
+const elPainel = document.getElementById("painel");
+
+let partida = null;                              // null = tela inicial
+let numeroEscolhido = CONFIG.jogadoresMinimo;
+let animando = false;
+
+const canto = (indice) => MOLDURA + indice * CASA;
+
+// ---------- Desenho fixo do tabuleiro ----------
+
 const ESPIRAL = "M14 46 V14 H46 V46 H23 V23 H37 V37 H30";
 
-// Escada: quatro degraus, do mais escuro (canto externo) ao mais claro.
-// Desenhada para o canto superior esquerdo e girada para os demais.
+// Escada desenhada para o canto superior esquerdo e girada para os demais.
 const ESCADA = `
   <path class="degrau-4" d="M0 0H60V60H0Z"/>
   <path class="degrau-3" d="M0 0H60V30L30 60H0Z"/>
@@ -21,7 +31,7 @@ function giroDaEscada(linha, coluna) {
   return coluna === 0 ? 270 : 180;
 }
 
-// Parede que fecha a câmara no lado externo da casa do tesouro
+// Parede que fecha a câmara no lado externo da casa do tesouro.
 function fechoDoTesouro(linha, coluna) {
   const [dl, dc] = direcaoDaCamara(linha, coluna);
   if (dl !== 0) {
@@ -34,7 +44,6 @@ function fechoDoTesouro(linha, coluna) {
 
 function conteudo(letra, linha, coluna) {
   switch (letra) {
-    case "?": return `<text x="30" y="31">?</text>`;
     case "@": return `<path d="${ESPIRAL}"/>`;
     case "N": return `<line x1="0" y1="0" x2="60" y2="60"/>`;
     case "Z": return `<line x1="60" y1="0" x2="0" y2="60"/>`;
@@ -46,23 +55,16 @@ function conteudo(letra, linha, coluna) {
 
 function desenharTabuleiro() {
   let casas = "";
-  let paredes = ""; // desenhadas por último, por cima das linhas finas
+  let paredes = "";
 
   MAPA.forEach((fileira, linha) => {
     [...fileira].forEach((letra, coluna) => {
-      const x = MOLDURA + coluna * CASA;
-      const y = MOLDURA + linha * CASA;
       const tipo = TIPOS[letra];
-      const abre = `<g class="casa ${tipo}" data-linha="${linha}" data-coluna="${coluna}" transform="translate(${x} ${y})">`;
-      const fundo = `<rect width="${CASA}" height="${CASA}"/>`;
-      if (tipo === "parede") {
-        paredes += `${abre}${fundo}${conteudo(letra)}</g>`;
-      } else {
-        casas += `${abre}${fundo}${conteudo(letra, linha, coluna)}</g>`;
-        if (tipo === "tesouro") {
-          paredes += `<g class="fecho" transform="translate(${x} ${y})">${fechoDoTesouro(linha, coluna)}</g>`;
-        }
-      }
+      const lugar = `transform="translate(${canto(coluna)} ${canto(linha)})"`;
+      const casa = `<g class="casa ${tipo}" ${lugar}><rect width="${CASA}" height="${CASA}"/>${conteudo(letra, linha, coluna)}</g>`;
+      if (tipo === "parede") paredes += casa;
+      else casas += casa;
+      if (tipo === "tesouro") paredes += `<g class="fecho" ${lugar}>${fechoDoTesouro(linha, coluna)}</g>`;
     });
   });
 
@@ -72,12 +74,203 @@ function desenharTabuleiro() {
     .map(([x1, y1, x2, y2]) => `<line class="moldura-canto" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`)
     .join("");
 
-  document.getElementById("tabuleiro").innerHTML = `
+  elTabuleiro.innerHTML = `
     <svg viewBox="-2 -2 ${TOTAL + 4} ${TOTAL + 4}" role="img" aria-label="Tabuleiro do jogo Necrópole">
       <rect class="moldura" width="${TOTAL}" height="${TOTAL}"/>
       ${cantos}${casas}${paredes}
       <rect class="borda" x="${a}" y="${a}" width="${LADO}" height="${LADO}"/>
+      <g id="camada-tumbas"></g>
+      <g id="camada-destaques"></g>
+      <g id="camada-peoes"></g>
     </svg>`;
 }
 
+// ---------- Camadas que mudam durante a partida ----------
+
+function desenharTumbas(tumbas) {
+  document.getElementById("camada-tumbas").innerHTML = [...tumbas.values()].map((t) => {
+    const triangulo = t.forma === "triangulo";
+    const x = canto(t.coluna) + 30 + (triangulo ? t.ladoC * 13 : 0);
+    const y = canto(t.linha) + 31 + (triangulo ? t.ladoL * 13 : 0);
+    return `<text class="marcador ${t.forma}" x="${x}" y="${y}">?</text>`;
+  }).join("");
+}
+
+function contornoDoItem(item) {
+  const x = canto(item.coluna);
+  const y = canto(item.linha);
+  if (item.forma !== "triangulo") {
+    return `<rect class="ao-alcance" x="${x + 3}" y="${y + 3}" width="54" height="54"/>`;
+  }
+  // Ângulo reto do triângulo: o canto da casa voltado para o centro da câmara.
+  const rx = item.ladoC > 0 ? x + 57 : x + 3;
+  const ry = item.ladoL > 0 ? y + 57 : y + 3;
+  return `<path class="ao-alcance" d="M${rx} ${ry}h${-item.ladoC * 46}L${rx} ${ry - item.ladoL * 46}Z"/>`;
+}
+
+function desenharDestaques() {
+  const camada = document.getElementById("camada-destaques");
+  if (!partida || animando) {
+    camada.innerHTML = "";
+  } else if (partida.fase === "mover") {
+    camada.innerHTML = destinos(partida).map((p) => {
+      const [l, c] = TRAJETO[p];
+      return `<rect class="destino" data-destino="${p}" x="${canto(c) + 3}" y="${canto(l) + 3}" width="54" height="54"/>`;
+    }).join("");
+  } else if (partida.fase === "interagir") {
+    camada.innerHTML = interacoes(partida).map(contornoDoItem).join("");
+  } else {
+    camada.innerHTML = "";
+  }
+}
+
+function criarPeoes() {
+  document.getElementById("camada-peoes").innerHTML = (partida?.jogadores ?? []).map((_, i) => `
+    <g class="peao peao-${i + 1}" id="peao-${i}">
+      <circle r="12"/><text y="1">${i + 1}</text>
+    </g>`).join("");
+}
+
+// Cada peão tem um canto próprio dentro da casa, para nunca ficarem sobrepostos.
+function posicionarPeoes(posicoes) {
+  posicoes.forEach((posicao, i) => {
+    const [l, c] = TRAJETO[posicao];
+    const x = canto(c) + (i % 2 === 0 ? 16 : 44);
+    const y = canto(l) + (i < 2 ? 16 : 44);
+    const peao = document.getElementById(`peao-${i}`);
+    peao.style.transform = `translate(${x}px, ${y}px)`;
+    peao.classList.toggle("da-vez", i === partida.vez);
+  });
+}
+
+// ---------- Painel ----------
+
+function resumoDoAlcance() {
+  const itens = interacoes(partida);
+  const contar = (tipo) => itens.filter((item) => item.tipo === tipo).length;
+  const partes = [];
+  const tumbas = contar("tumba");
+  const altares = contar("altar");
+  if (tumbas) partes.push(`${tumbas} ${tumbas > 1 ? "tumbas" : "tumba"}`);
+  if (altares) partes.push(`${altares} ${altares > 1 ? "altares" : "altar"}`);
+  if (contar("escada")) partes.push("escada");
+  return partes.length ? partes.join(", ") : "nada";
+}
+
+function painelInicial() {
+  const opcoes = [];
+  for (let n = CONFIG.jogadoresMinimo; n <= CONFIG.jogadoresMaximo; n++) {
+    opcoes.push(`<button data-acao="escolher" data-valor="${n}" aria-pressed="${n === numeroEscolhido}">${n}</button>`);
+  }
+  return `
+    <h2>Nova partida</h2>
+    <p>Número de jogadores</p>
+    <div class="botoes">${opcoes.join("")}</div>
+    <p>Tumbas em jogo: ${montarTumbas(numeroEscolhido).size}</p>
+    <button class="principal" data-acao="comecar">Começar</button>`;
+}
+
+function acoesDaFase() {
+  if (animando) return "";
+  const { posicao } = jogadorDaVez(partida);
+  const parar = CONFIG.podeFicarParado
+    ? `<button data-acao="parar">Ficar parado</button>` : "";
+
+  if (partida.fase === "dado") {
+    return `<button class="principal" data-acao="lancar">Lançar D${CONFIG.dadoMovimento}</button>${parar}`;
+  }
+  if (partida.fase === "mover") {
+    const botoes = destinos(partida).map((p) => {
+      const passos = Math.abs(p - posicao);
+      return `<button data-acao="mover" data-valor="${p}">${p > posicao ? "Avançar" : "Recuar"} ${passos}</button>`;
+    });
+    return botoes.join("") + parar;
+  }
+  return `<button class="principal" data-acao="encerrar">Encerrar turno</button>`;
+}
+
+function painelDaPartida() {
+  const lista = partida.jogadores.map((j, i) => `
+    <li class="${i === partida.vez ? "ativo" : ""}">
+      <span>${j.nome}</span><span>casa ${j.posicao}</span>
+    </li>`).join("");
+  return `
+    <h2>${jogadorDaVez(partida).nome}</h2>
+    <p>Rodada: ${partida.rodada}</p>
+    <p aria-live="polite">Dado: <strong>${partida.dado ?? "–"}</strong></p>
+    ${partida.fase === "interagir" && !animando ? `<p>Ao alcance: ${resumoDoAlcance()}</p>` : ""}
+    <div class="botoes">${acoesDaFase()}</div>
+    <ul class="jogadores">${lista}</ul>
+    <button class="discreto" data-acao="reiniciar">Nova partida</button>`;
+}
+
+function atualizar() {
+  elPainel.innerHTML = partida ? painelDaPartida() : painelInicial();
+  desenharDestaques();
+  if (partida && !animando) posicionarPeoes(partida.jogadores.map((j) => j.posicao));
+}
+
+// ---------- Ações ----------
+
+const esperar = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
+async function moverPeao(destino) {
+  const indice = partida.vez;
+  const posicoes = partida.jogadores.map((j) => j.posicao);
+  if (!mover(partida, destino)) return;
+
+  animando = true;
+  atualizar();
+  const sentido = Math.sign(destino - posicoes[indice]);
+  while (posicoes[indice] !== destino) {
+    posicoes[indice] += sentido;
+    posicionarPeoes(posicoes);
+    await esperar(PASSO_MS);
+  }
+  animando = false;
+  atualizar();
+}
+
+const ACOES = {
+  escolher(valor) {
+    numeroEscolhido = valor;
+    desenharTumbas(montarTumbas(valor));
+  },
+  comecar() {
+    partida = novaPartida(numeroEscolhido);
+    desenharTumbas(partida.tumbas);
+    criarPeoes();
+  },
+  lancar() { lancarMovimento(partida); },
+  parar() { ficarParado(partida); },
+  encerrar() { encerrarTurno(partida); },
+  reiniciar() {
+    if (!confirm("Encerrar esta partida e começar outra?")) return;
+    partida = null;
+    desenharTumbas(montarTumbas(numeroEscolhido));
+    criarPeoes();
+  },
+};
+
+elPainel.addEventListener("click", (evento) => {
+  const botao = evento.target.closest("button[data-acao]");
+  if (!botao || animando) return;
+  const { acao, valor } = botao.dataset;
+  if (acao === "mover") {
+    moverPeao(Number(valor));
+    return;
+  }
+  ACOES[acao](Number(valor));
+  atualizar();
+});
+
+elTabuleiro.addEventListener("click", (evento) => {
+  const casa = evento.target.closest("[data-destino]");
+  if (casa && !animando) moverPeao(Number(casa.dataset.destino));
+});
+
+// ---------- Início ----------
+
 desenharTabuleiro();
+desenharTumbas(montarTumbas(numeroEscolhido));
+atualizar();
