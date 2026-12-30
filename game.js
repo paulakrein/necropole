@@ -128,9 +128,65 @@ function montarTumbas(numeroDeJogadores) {
   return tumbas;
 }
 
+// ---------- Baralho ----------
+
+function embaralhar(lista) {
+  const copia = [...lista];
+  for (let i = copia.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copia[i], copia[j]] = [copia[j], copia[i]];
+  }
+  return copia;
+}
+
+// Todos os pares de hieróglifos, em ordem que usa cada símbolo por igual.
+function paresDeHieroglifos() {
+  const roda = [...CONFIG.hieroglifos];
+  const pares = [];
+  for (let volta = 0; volta < roda.length - 1; volta++) {
+    for (let i = 0; i < roda.length / 2; i++) {
+      pares.push([roda[i], roda[roda.length - 1 - i]]);
+    }
+    roda.splice(1, 0, roda.pop());
+  }
+  return pares;
+}
+
+// As cartas são sempre as mesmas; só a ordem muda a cada partida.
+function montarBaralho() {
+  const pares = paresDeHieroglifos();
+  const cartas = [];
+  for (const raridade of CONFIG.raridades) {
+    for (let i = 0; i < raridade.cartas; i++) {
+      cartas.push({
+        id: cartas.length + 1,
+        nome: raridade.tesouros[i % raridade.tesouros.length],
+        raridade: raridade.nome,
+        dado: raridade.dado,
+        valor: raridade.valor,
+        hieroglifos: pares[cartas.length % pares.length],
+      });
+    }
+  }
+  return cartas;
+}
+
+// Compra a carta do topo. Se o baralho acabou, embaralha o descarte.
+function comprarCarta(partida) {
+  if (partida.baralho.length === 0) {
+    partida.baralho = embaralhar(partida.descarte);
+    partida.descarte = [];
+  }
+  return partida.baralho.pop() ?? null;
+}
+
+function totalDeOuro(jogador) {
+  return jogador.mao.reduce((soma, carta) => soma + carta.valor, 0);
+}
+
 // ---------- Partida ----------
 
-// Fases do turno: "dado" -> "mover" -> "interagir"
+// Fases do turno: "dado" -> "mover" -> "interagir" -> "fim"
 function novaPartida(numeroDeJogadores) {
   return {
     rodada: 1,
@@ -140,7 +196,12 @@ function novaPartida(numeroDeJogadores) {
     jogadores: Array.from({ length: numeroDeJogadores }, (_, i) => ({
       nome: `Jogador ${i + 1}`,
       posicao: 0,
+      mao: [],
     })),
+    baralho: embaralhar(montarBaralho()),
+    descarte: [],
+    aviso: "",       // último acontecimento, visível para todos
+    cartaNova: null, // id da carta comprada neste turno
     tumbas: montarTumbas(numeroDeJogadores),
   };
 }
@@ -180,7 +241,7 @@ function mover(partida, destino) {
 }
 
 function ficarParado(partida) {
-  if (!CONFIG.podeFicarParado || partida.fase === "interagir") return;
+  if (!CONFIG.podeFicarParado || !["dado", "mover"].includes(partida.fase)) return;
   partida.fase = "interagir";
 }
 
@@ -190,10 +251,40 @@ function interacoes(partida) {
     .filter((item) => item.tipo !== "tumba" || partida.tumbas.has(item.id));
 }
 
+function tumbasAoAlcance(partida) {
+  return partida.fase === "interagir"
+    ? interacoes(partida).filter((item) => item.tipo === "tumba")
+    : [];
+}
+
+// Explora uma tumba: retira o "?" e compra uma carta. Gasta a interação do turno.
+function explorar(partida, idDaTumba) {
+  if (!tumbasAoAlcance(partida).some((tumba) => tumba.id === idDaTumba)) return false;
+  const jogador = jogadorDaVez(partida);
+  const carta = comprarCarta(partida);
+
+  partida.tumbas.delete(idDaTumba);
+  if (carta) {
+    jogador.mao.push(carta);
+    partida.cartaNova = carta.id;
+    partida.aviso = `${jogador.nome} encontrou um tesouro.`;
+  } else {
+    partida.aviso = `${jogador.nome} abriu uma tumba vazia: não há cartas no baralho.`;
+  }
+
+  if (partida.tumbas.size === 0 && CONFIG.tumbasVoltam) {
+    partida.tumbas = montarTumbas(partida.jogadores.length);
+    partida.aviso += " Era a última tumba: todas voltaram.";
+  }
+  partida.fase = "fim";
+  return true;
+}
+
 function encerrarTurno(partida) {
-  if (partida.fase !== "interagir") return;
+  if (!["interagir", "fim"].includes(partida.fase)) return;
   partida.vez = (partida.vez + 1) % partida.jogadores.length;
   if (partida.vez === 0) partida.rodada += 1;
   partida.fase = "dado";
   partida.dado = null;
+  partida.cartaNova = null;
 }

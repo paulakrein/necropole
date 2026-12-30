@@ -56,6 +56,7 @@ button {
   cursor: pointer;
 }
 button:hover { background: var(--fundo); }
+button:disabled { opacity: 0.4; cursor: not-allowed; }
 button.principal,
 button[aria-pressed="true"] { background: var(--texto); color: var(--painel); }
 button.discreto { border-color: var(--linha); }
@@ -113,9 +114,66 @@ button:focus-visible { outline: 3px solid var(--inicio); outline-offset: 2px; }
   pointer-events: none;
 }
 
+.ao-alcance.clicavel { pointer-events: auto; cursor: pointer; }
+.ao-alcance.clicavel:hover { fill: rgba(0, 0, 0, 0.2); }
+
+/* ---------- Mão secreta ---------- */
+
+.largo { width: 100%; margin-bottom: 16px; }
+.aviso { min-height: 1.2em; }
+
+#mao {
+  width: min(640px, calc(100% - 32px));
+  max-height: calc(100vh - 32px);
+  padding: 20px;
+  border: 1px solid var(--linha);
+  background: var(--painel);
+  color: var(--texto);
+}
+#mao::backdrop { background: rgba(0, 0, 0, 0.75); }
+
+.cartas {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 12px;
+  margin: 0 0 20px;
+  padding: 0;
+  list-style: none;
+}
+.carta {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--texto);
+}
+.carta.nova { outline: 3px solid var(--texto); }
+.selo {
+  position: absolute;
+  top: 0;
+  right: 0;
+  padding: 2px 6px;
+  background: var(--texto);
+  color: var(--painel);
+  font-size: 12px;
+}
+.simbolos { display: flex; gap: 12px; }
+.hieroglifo { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 13px; }
+.hieroglifo svg {
+  width: 40px;
+  height: 40px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+}
+.valor { font-weight: bold; }
+
 /* ---------- Peões ---------- */
 
-.peao { transition: transform 0.16s linear; pointer-events: none; }
+.peao { pointer-events: none; }
+.peao.andando { transition: transform 0.16s linear; }
 .peao circle { stroke: #111111; stroke-width: 2; }
 .peao text {
   font-size: 15px;
@@ -134,5 +192,5 @@ button:focus-visible { outline: 3px solid var(--inicio); outline-offset: 2px; }
 .peao.da-vez circle { stroke-width: 4; }
 
 @media (prefers-reduced-motion: reduce) {
-  .peao { transition: none; }
+  .peao.andando { transition: none; }
 }

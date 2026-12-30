@@ -8,6 +8,7 @@ const PASSO_MS = 180; // duração de cada passo do peão
 
 const elTabuleiro = document.getElementById("tabuleiro");
 const elPainel = document.getElementById("painel");
+const elMao = document.getElementById("mao");
 
 let partida = null;                              // null = tela inicial
 let numeroEscolhido = CONFIG.jogadoresMinimo;
@@ -96,16 +97,20 @@ function desenharTumbas(tumbas) {
   }).join("");
 }
 
+// Contorno do que está ao alcance. Tumbas são clicáveis; altares e escadas, ainda não.
 function contornoDoItem(item) {
+  const marca = item.tipo === "tumba"
+    ? `class="ao-alcance clicavel" data-tumba="${item.id}"`
+    : `class="ao-alcance"`;
   const x = canto(item.coluna);
   const y = canto(item.linha);
   if (item.forma !== "triangulo") {
-    return `<rect class="ao-alcance" x="${x + 3}" y="${y + 3}" width="54" height="54"/>`;
+    return `<rect ${marca} x="${x + 3}" y="${y + 3}" width="54" height="54"/>`;
   }
   // Ângulo reto do triângulo: o canto da casa voltado para o centro da câmara.
   const rx = item.ladoC > 0 ? x + 57 : x + 3;
   const ry = item.ladoL > 0 ? y + 57 : y + 3;
-  return `<path class="ao-alcance" d="M${rx} ${ry}h${-item.ladoC * 46}L${rx} ${ry - item.ladoL * 46}Z"/>`;
+  return `<path ${marca} d="M${rx} ${ry}h${-item.ladoC * 46}L${rx} ${ry - item.ladoL * 46}Z"/>`;
 }
 
 function desenharDestaques() {
@@ -140,6 +145,7 @@ function posicionarPeoes(posicoes) {
     const peao = document.getElementById(`peao-${i}`);
     peao.style.transform = `translate(${x}px, ${y}px)`;
     peao.classList.toggle("da-vez", i === partida.vez);
+    peao.classList.toggle("andando", animando && i === partida.vez);
   });
 }
 
@@ -184,7 +190,18 @@ function acoesDaFase() {
       const passos = Math.abs(p - posicao);
       return `<button data-acao="mover" data-valor="${p}">${p > posicao ? "Avançar" : "Recuar"} ${passos}</button>`;
     });
+    // Sem casas suficientes para um dos lados, o botão aparece desativado.
+    if (CONFIG.movimentoExato) {
+      const dado = partida.dado;
+      if (posicao - dado < 0) botoes.unshift(`<button disabled>Recuar ${dado}</button>`);
+      if (posicao + dado > ULTIMA_CASA) botoes.push(`<button disabled>Avançar ${dado}</button>`);
+    }
     return botoes.join("") + parar;
+  }
+  if (tumbasAoAlcance(partida).length) {
+    return `
+      <button class="principal" data-acao="explorar">Explorar tumba</button>
+      <button data-acao="encerrar">Encerrar turno</button>`;
   }
   return `<button class="principal" data-acao="encerrar">Encerrar turno</button>`;
 }
@@ -192,7 +209,8 @@ function acoesDaFase() {
 function painelDaPartida() {
   const lista = partida.jogadores.map((j, i) => `
     <li class="${i === partida.vez ? "ativo" : ""}">
-      <span>${j.nome}</span><span>casa ${j.posicao}</span>
+      <span>${j.nome}</span>
+      <span>${j.mao.length} ${j.mao.length === 1 ? "carta" : "cartas"} · casa ${j.posicao}</span>
     </li>`).join("");
   return `
     <h2>${jogadorDaVez(partida).nome}</h2>
@@ -200,9 +218,53 @@ function painelDaPartida() {
     <p aria-live="polite">Dado: <strong>${partida.dado ?? "–"}</strong></p>
     ${partida.fase === "interagir" && !animando ? `<p>Ao alcance: ${resumoDoAlcance()}</p>` : ""}
     <div class="botoes">${acoesDaFase()}</div>
+    <button class="largo" data-acao="verMao" ${animando ? "disabled" : ""}>Ver minha mão${partida.cartaNova ? " (carta nova)" : ""}</button>
+    <p class="aviso" aria-live="polite">${partida.aviso}</p>
     <ul class="jogadores">${lista}</ul>
     <button class="discreto" data-acao="reiniciar">Nova partida</button>`;
 }
+
+// ---------- Mão secreta ----------
+
+const DESENHOS = {
+  "Sol": `<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/>`,
+  "Água": `<path d="M2 14L5 9L8 14L11 9L14 14L17 9L20 14L22 11"/>`,
+  "Olho": `<path d="M2 12C6 6 18 6 22 12C18 18 6 18 2 12Z"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/>`,
+  "Ankh": `<path d="M12 12C6 8 8 2 12 2C16 2 18 8 12 12V22M6 13H18"/>`,
+  "Pena": `<path d="M9 22V6C9 1 17 1 17 7C17 12 14 14 9 15"/>`,
+  "Pilar": `<path d="M9 21L10 10H14L15 21ZM6 4H18M6 7H18M7 10H17"/>`,
+  "Pão": `<path d="M4 17A8 9 0 0 1 20 17Z"/>`,
+  "Casa": `<path d="M10 18H3V6H21V18H14"/>`,
+};
+
+function hieroglifo(nome) {
+  return `<span class="hieroglifo"><svg viewBox="0 0 24 24" aria-hidden="true">${DESENHOS[nome] ?? ""}</svg>${nome}</span>`;
+}
+
+function carta(c) {
+  return `
+    <li class="carta ${c.id === partida.cartaNova ? "nova" : ""}">
+      <strong>${c.nome}</strong>
+      <span>${c.raridade} · D${c.dado}</span>
+      <span class="simbolos">${c.hieroglifos.map(hieroglifo).join("")}</span>
+      <span class="valor">${c.valor} moedas</span>
+      ${c.id === partida.cartaNova ? `<span class="selo">nova</span>` : ""}
+    </li>`;
+}
+
+function abrirMao() {
+  const jogador = jogadorDaVez(partida);
+  const cartas = [...jogador.mao].sort((a, b) => b.valor - a.valor || a.nome.localeCompare(b.nome));
+  elMao.innerHTML = `
+    <h2 id="mao-titulo">Mão: ${jogador.nome}</h2>
+    <p>${cartas.length ? `Total: <strong>${totalDeOuro(jogador)} moedas</strong>` : "Você ainda não tem tesouros."}</p>
+    <ul class="cartas">${cartas.map(carta).join("")}</ul>
+    <form method="dialog"><button class="principal">Esconder mão</button></form>`;
+  elMao.showModal();
+}
+
+// Ao fechar, apaga o conteúdo para as cartas não ficarem na página.
+elMao.addEventListener("close", () => { elMao.innerHTML = ""; });
 
 function atualizar() {
   elPainel.innerHTML = partida ? painelDaPartida() : painelInicial();
@@ -231,6 +293,10 @@ async function moverPeao(destino) {
   atualizar();
 }
 
+function explorarTumba(id) {
+  if (explorar(partida, id)) desenharTumbas(partida.tumbas);
+}
+
 const ACOES = {
   escolher(valor) {
     numeroEscolhido = valor;
@@ -243,6 +309,8 @@ const ACOES = {
   },
   lancar() { lancarMovimento(partida); },
   parar() { ficarParado(partida); },
+  explorar() { explorarTumba(tumbasAoAlcance(partida)[0].id); },
+  verMao() { abrirMao(); },
   encerrar() { encerrarTurno(partida); },
   reiniciar() {
     if (!confirm("Encerrar esta partida e começar outra?")) return;
@@ -267,6 +335,12 @@ elPainel.addEventListener("click", (evento) => {
 elTabuleiro.addEventListener("click", (evento) => {
   const casa = evento.target.closest("[data-destino]");
   if (casa && !animando) moverPeao(Number(casa.dataset.destino));
+
+  const tumba = evento.target.closest("[data-tumba]");
+  if (tumba && !animando) {
+    explorarTumba(tumba.dataset.tumba);
+    atualizar();
+  }
 });
 
 // ---------- Início ----------
