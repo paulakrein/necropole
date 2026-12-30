@@ -18,11 +18,31 @@ const CONFIG = {
   // Hieróglifos do jogo (os desenhos ficam em script.js, com os mesmos nomes)
   hieroglifos: ["Sol", "Água", "Olho", "Ankh", "Pena", "Pilar", "Pão", "Casa"],
 
-  // Baralho de tesouros: 66 cartas. "dado" será usado nas oferendas (etapa 3).
+  // Baralho de tesouros: 66 cartas. "dado" é o dado da oferenda.
   raridades: [
     { nome: "Comum",      dado: 4,  valor: 50,  cartas: 28, tesouros: ["Amuleto", "Vaso", "Anel"] },
     { nome: "Incomum",    dado: 6,  valor: 100, cartas: 19, tesouros: ["Colar", "Punhal", "Espelho"] },
     { nome: "Rara",       dado: 8,  valor: 150, cartas: 14, tesouros: ["Máscara", "Cetro"] },
     { nome: "Muito rara", dado: 10, valor: 250, cartas: 5,  tesouros: ["Coroa"] },
+  ],
+
+  // Oferendas
+  dadoDoDeus: 4,         // o dado da oferenda precisa ser maior que este
+  sortearDeuses: true,   // false: os deuses ficam sempre nos mesmos altares
+
+  // Um deus por altar. Cada hieróglifo aparece em três deuses.
+  deuses: [
+    { nome: "Rá",      hieroglifos: ["Sol", "Olho"] },
+    { nome: "Hathor",  hieroglifos: ["Sol", "Casa"] },
+    { nome: "Khepri",  hieroglifos: ["Sol", "Ankh"] },
+    { nome: "Thoth",   hieroglifos: ["Olho", "Pena"] },
+    { nome: "Hórus",   hieroglifos: ["Olho", "Pão"] },
+    { nome: "Maat",    hieroglifos: ["Pena", "Ankh"] },
+    { nome: "Ísis",    hieroglifos: ["Ankh", "Casa"] },
+    { nome: "Anúbis",  hieroglifos: ["Casa", "Pilar"] },
+    { nome: "Osíris",  hieroglifos: ["Pilar", "Pão"] },
+    { nome: "Sekhmet", hieroglifos: ["Pilar", "Água"] },
+    { nome: "Sobek",   hieroglifos: ["Água", "Pão"] },
+    { nome: "Bastet",  hieroglifos: ["Água", "Pena"] },
   ],
 };

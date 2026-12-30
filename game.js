@@ -184,9 +184,33 @@ function totalDeOuro(jogador) {
   return jogador.mao.reduce((soma, carta) => soma + carta.valor, 0);
 }
 
+// ---------- Deuses ----------
+
+// Distribui um deus para cada altar do mapa: id do altar -> deus.
+function montarAltares() {
+  const altares = [];
+  MAPA.forEach((fileira, linha) => {
+    [...fileira].forEach((letra, coluna) => {
+      if (TIPOS[letra] === "altar") altares.push({ id: `altar-${linha}-${coluna}`, linha, coluna });
+    });
+  });
+  const deuses = CONFIG.sortearDeuses ? embaralhar(CONFIG.deuses) : CONFIG.deuses;
+  return new Map(altares.map((altar, i) => [altar.id, { ...altar, deus: deuses[i] }]));
+}
+
+// Chance (0 a 1) de o dado da oferenda superar o dado do deus.
+function chanceDaOferenda(dadoDaOferenda) {
+  let vitorias = 0;
+  for (let deus = 1; deus <= CONFIG.dadoDoDeus; deus++) {
+    vitorias += Math.max(0, dadoDaOferenda - deus);
+  }
+  return vitorias / (CONFIG.dadoDoDeus * dadoDaOferenda);
+}
+
 // ---------- Partida ----------
 
-// Fases do turno: "dado" -> "mover" -> "interagir" -> "fim"
+// Fases do turno: "dado" -> "mover" -> "interagir" -> ("pedra") -> "fim"
+// "pedra" só ocorre quando a oferenda é aceita e falta escolher o hieróglifo.
 function novaPartida(numeroDeJogadores) {
   return {
     rodada: 1,
@@ -196,8 +220,11 @@ function novaPartida(numeroDeJogadores) {
     jogadores: Array.from({ length: numeroDeJogadores }, (_, i) => ({
       nome: `Jogador ${i + 1}`,
       posicao: 0,
-      mao: [],
+      mao: [],     // secreta
+      pedras: [],  // pública
     })),
+    altares: montarAltares(),
+    oferenda: null,  // resultado da oferenda deste turno
     baralho: embaralhar(montarBaralho()),
     descarte: [],
     aviso: "",       // último acontecimento, visível para todos
@@ -280,6 +307,50 @@ function explorar(partida, idDaTumba) {
   return true;
 }
 
+function altaresAoAlcance(partida) {
+  return partida.fase === "interagir"
+    ? interacoes(partida)
+        .filter((item) => item.tipo === "altar")
+        .map((item) => partida.altares.get(item.id))
+    : [];
+}
+
+// Cartas do jogador da vez com ao menos um hieróglifo em comum com o deus.
+function cartasAceitas(partida, deus) {
+  return jogadorDaVez(partida).mao
+    .filter((carta) => carta.hieroglifos.some((h) => deus.hieroglifos.includes(h)));
+}
+
+// Sacrifica uma carta. O tesouro é descartado com qualquer resultado.
+function ofertar(partida, idDoAltar, idDaCarta) {
+  const altar = altaresAoAlcance(partida).find((a) => a.id === idDoAltar);
+  if (!altar) return false;
+  const jogador = jogadorDaVez(partida);
+  const carta = cartasAceitas(partida, altar.deus).find((c) => c.id === idDaCarta);
+  if (!carta) return false;
+
+  jogador.mao = jogador.mao.filter((c) => c !== carta);
+  partida.descarte.push(carta);
+
+  const dadoDeus = lancarDado(CONFIG.dadoDoDeus);
+  const dadoOferenda = lancarDado(carta.dado);
+  const aceita = dadoOferenda > dadoDeus;
+  partida.oferenda = { deus: altar.deus, carta, dadoDeus, dadoOferenda, aceita };
+  partida.aviso = `${jogador.nome} ofereceu ${carta.nome} (D${carta.dado}) a ${altar.deus.nome}: `
+    + `${dadoOferenda} contra ${dadoDeus}. Oferenda ${aceita ? "aceita" : "recusada"}.`;
+  partida.fase = aceita ? "pedra" : "fim";
+  return true;
+}
+
+function escolherPedra(partida, hieroglifo) {
+  if (partida.fase !== "pedra" || !partida.oferenda.deus.hieroglifos.includes(hieroglifo)) return false;
+  const jogador = jogadorDaVez(partida);
+  jogador.pedras.push(hieroglifo);
+  partida.aviso += ` ${jogador.nome} recebeu a pedra ${hieroglifo}.`;
+  partida.fase = "fim";
+  return true;
+}
+
 function encerrarTurno(partida) {
   if (!["interagir", "fim"].includes(partida.fase)) return;
   partida.vez = (partida.vez + 1) % partida.jogadores.length;
@@ -287,4 +358,5 @@ function encerrarTurno(partida) {
   partida.fase = "dado";
   partida.dado = null;
   partida.cartaNova = null;
+  partida.oferenda = null;
 }

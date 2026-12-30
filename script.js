@@ -8,7 +8,7 @@ const PASSO_MS = 180; // duração de cada passo do peão
 
 const elTabuleiro = document.getElementById("tabuleiro");
 const elPainel = document.getElementById("painel");
-const elMao = document.getElementById("mao");
+const elJanela = document.getElementById("janela");
 
 let partida = null;                              // null = tela inicial
 let numeroEscolhido = CONFIG.jogadoresMinimo;
@@ -45,7 +45,6 @@ function fechoDoTesouro(linha, coluna) {
 
 function conteudo(letra, linha, coluna) {
   switch (letra) {
-    case "@": return `<path d="${ESPIRAL}"/>`;
     case "N": return `<line x1="0" y1="0" x2="60" y2="60"/>`;
     case "Z": return `<line x1="60" y1="0" x2="0" y2="60"/>`;
     case "P": return `<path d="M20 16L44 30L20 44Z"/>`;
@@ -78,7 +77,9 @@ function desenharTabuleiro() {
   elTabuleiro.innerHTML = `
     <svg viewBox="-2 -2 ${TOTAL + 4} ${TOTAL + 4}" role="img" aria-label="Tabuleiro do jogo Necrópole">
       <rect class="moldura" width="${TOTAL}" height="${TOTAL}"/>
-      ${cantos}${casas}${paredes}
+      ${cantos}${casas}
+      <g id="camada-altares"></g>
+      ${paredes}
       <rect class="borda" x="${a}" y="${a}" width="${LADO}" height="${LADO}"/>
       <g id="camada-tumbas"></g>
       <g id="camada-destaques"></g>
@@ -87,6 +88,23 @@ function desenharTabuleiro() {
 }
 
 // ---------- Camadas que mudam durante a partida ----------
+
+// Antes da partida os altares mostram uma espiral; depois, o deus sorteado.
+function desenharAltares() {
+  const altares = partida ? partida.altares : montarAltares();
+  document.getElementById("camada-altares").innerHTML = [...altares.values()].map((altar) => {
+    const lugar = `transform="translate(${canto(altar.coluna)} ${canto(altar.linha)})"`;
+    if (!partida) return `<g class="altar" ${lugar}><path d="${ESPIRAL}"/></g>`;
+    const [a, b] = altar.deus.hieroglifos;
+    return `
+      <g class="altar-deus" data-altar="${altar.id}" ${lugar}>
+        <rect width="${CASA}" height="${CASA}"/>
+        <g class="desenho" transform="translate(4 7) scale(1.05)">${DESENHOS[a]}</g>
+        <g class="desenho" transform="translate(31 7) scale(1.05)">${DESENHOS[b]}</g>
+        <text x="30" y="49">${altar.deus.nome}</text>
+      </g>`;
+  }).join("");
+}
 
 function desenharTumbas(tumbas) {
   document.getElementById("camada-tumbas").innerHTML = [...tumbas.values()].map((t) => {
@@ -97,7 +115,7 @@ function desenharTumbas(tumbas) {
   }).join("");
 }
 
-// Contorno do que está ao alcance. Tumbas são clicáveis; altares e escadas, ainda não.
+// Contorno do que está ao alcance. O clique em um altar passa para a camada de baixo.
 function contornoDoItem(item) {
   const marca = item.tipo === "tumba"
     ? `class="ao-alcance clicavel" data-tumba="${item.id}"`
@@ -198,10 +216,20 @@ function acoesDaFase() {
     }
     return botoes.join("") + parar;
   }
+  if (partida.fase === "pedra") {
+    return partida.oferenda.deus.hieroglifos
+      .map((h) => `<button class="pedra" data-acao="pegarPedra" data-valor="${h}">${hieroglifo(h)}</button>`)
+      .join("");
+  }
+  const opcoes = [];
   if (tumbasAoAlcance(partida).length) {
-    return `
-      <button class="principal" data-acao="explorar">Explorar tumba</button>
-      <button data-acao="encerrar">Encerrar turno</button>`;
+    opcoes.push(`<button class="principal" data-acao="explorar">Explorar tumba</button>`);
+  }
+  for (const altar of altaresAoAlcance(partida)) {
+    opcoes.push(`<button class="principal" data-acao="abrirAltar" data-valor="${altar.id}">Oferenda a ${altar.deus.nome}</button>`);
+  }
+  if (opcoes.length) {
+    return `${opcoes.join("")}<button data-acao="encerrar">Encerrar turno</button>`;
   }
   return `<button class="principal" data-acao="encerrar">Encerrar turno</button>`;
 }
@@ -211,20 +239,23 @@ function painelDaPartida() {
     <li class="${i === partida.vez ? "ativo" : ""}">
       <span>${j.nome}</span>
       <span>${j.mao.length} ${j.mao.length === 1 ? "carta" : "cartas"} · casa ${j.posicao}</span>
+      <span class="pedras">${j.pedras.length ? j.pedras.map(hieroglifo).join("") : "sem pedras"}</span>
     </li>`).join("");
   return `
     <h2>${jogadorDaVez(partida).nome}</h2>
     <p>Rodada: ${partida.rodada}</p>
     <p aria-live="polite">Dado: <strong>${partida.dado ?? "–"}</strong></p>
     ${partida.fase === "interagir" && !animando ? `<p>Ao alcance: ${resumoDoAlcance()}</p>` : ""}
+    ${partida.fase === "pedra" ? "<p><strong>Oferenda aceita!</strong> Escolha uma pedra:</p>" : ""}
     <div class="botoes">${acoesDaFase()}</div>
     <button class="largo" data-acao="verMao" ${animando ? "disabled" : ""}>Ver minha mão${partida.cartaNova ? " (carta nova)" : ""}</button>
+    <button class="largo" data-acao="verDeuses">Ver deuses</button>
     <p class="aviso" aria-live="polite">${partida.aviso}</p>
     <ul class="jogadores">${lista}</ul>
     <button class="discreto" data-acao="reiniciar">Nova partida</button>`;
 }
 
-// ---------- Mão secreta ----------
+// ---------- Janela: mão secreta, deuses e oferendas ----------
 
 const DESENHOS = {
   "Sol": `<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/>`,
@@ -241,7 +272,8 @@ function hieroglifo(nome) {
   return `<span class="hieroglifo"><svg viewBox="0 0 24 24" aria-hidden="true">${DESENHOS[nome] ?? ""}</svg>${nome}</span>`;
 }
 
-function carta(c) {
+// "rodape" permite acrescentar um botão à carta.
+function carta(c, rodape = "") {
   return `
     <li class="carta ${c.id === partida.cartaNova ? "nova" : ""}">
       <strong>${c.nome}</strong>
@@ -249,22 +281,78 @@ function carta(c) {
       <span class="simbolos">${c.hieroglifos.map(hieroglifo).join("")}</span>
       <span class="valor">${c.valor} moedas</span>
       ${c.id === partida.cartaNova ? `<span class="selo">nova</span>` : ""}
+      ${rodape}
     </li>`;
+}
+
+const porValor = (a, b) => b.valor - a.valor || a.nome.localeCompare(b.nome);
+
+function mostrarJanela(titulo, conteudoHtml, textoFechar = "Fechar") {
+  elJanela.innerHTML = `
+    <h2 id="janela-titulo">${titulo}</h2>
+    ${conteudoHtml}
+    <form method="dialog"><button>${textoFechar}</button></form>`;
+  if (!elJanela.open) elJanela.showModal();
 }
 
 function abrirMao() {
   const jogador = jogadorDaVez(partida);
-  const cartas = [...jogador.mao].sort((a, b) => b.valor - a.valor || a.nome.localeCompare(b.nome));
-  elMao.innerHTML = `
-    <h2 id="mao-titulo">Mão: ${jogador.nome}</h2>
+  const cartas = [...jogador.mao].sort(porValor);
+  mostrarJanela(`Mão: ${jogador.nome}`, `
     <p>${cartas.length ? `Total: <strong>${totalDeOuro(jogador)} moedas</strong>` : "Você ainda não tem tesouros."}</p>
-    <ul class="cartas">${cartas.map(carta).join("")}</ul>
-    <form method="dialog"><button class="principal">Esconder mão</button></form>`;
-  elMao.showModal();
+    <ul class="cartas">${cartas.map((c) => carta(c)).join("")}</ul>`, "Esconder mão");
 }
 
+function abrirDeuses() {
+  const deuses = [...partida.altares.values()].map((a) => a.deus)
+    .sort((a, b) => a.nome.localeCompare(b.nome));
+  mostrarJanela("Deuses", `
+    <ul class="cartas">${deuses.map((d) => `
+      <li class="carta">
+        <strong>${d.nome}</strong>
+        <span class="simbolos">${d.hieroglifos.map(hieroglifo).join("")}</span>
+      </li>`).join("")}</ul>`);
+}
+
+// Primeiro mostra só o deus (público). As cartas aparecem ao tocar no botão.
+function abrirAltar(id) {
+  const { deus } = partida.altares.get(id);
+  const podeOfertar = altaresAoAlcance(partida).some((altar) => altar.id === id);
+  mostrarJanela(`Altar de ${deus.nome}`, `
+    <p class="simbolos">${deus.hieroglifos.map(hieroglifo).join("")}</p>
+    ${podeOfertar ? `
+      <p>Sacrifique um tesouro com um destes hieróglifos. O dado dele precisa superar o D${CONFIG.dadoDoDeus} do deus.</p>
+      <p><button class="principal" data-ofertar-em="${id}">Escolher oferenda (mostra suas cartas)</button></p>` : ""}`);
+}
+
+function abrirOferenda(id) {
+  const { deus } = partida.altares.get(id);
+  const cartas = cartasAceitas(partida, deus).sort(porValor);
+  const botao = (c) => `
+    <button class="principal" data-altar-alvo="${id}" data-carta="${c.id}">
+      Oferecer (${Math.round(chanceDaOferenda(c.dado) * 100)}%)
+    </button>`;
+  mostrarJanela(`Oferenda a ${deus.nome}`, `
+    <p class="simbolos">${deus.hieroglifos.map(hieroglifo).join("")}</p>
+    <p>${cartas.length
+      ? "O tesouro é perdido mesmo se o deus recusar. A porcentagem é a chance de sucesso."
+      : "Nenhum tesouro seu tem um destes hieróglifos."}</p>
+    <ul class="cartas">${cartas.map((c) => carta(c, botao(c))).join("")}</ul>`, "Cancelar");
+}
+
+elJanela.addEventListener("click", (evento) => {
+  const abrir = evento.target.closest("[data-ofertar-em]");
+  if (abrir) return abrirOferenda(abrir.dataset.ofertarEm);
+
+  const oferecer = evento.target.closest("[data-carta]");
+  if (oferecer && ofertar(partida, oferecer.dataset.altarAlvo, Number(oferecer.dataset.carta))) {
+    elJanela.close();
+    atualizar();
+  }
+});
+
 // Ao fechar, apaga o conteúdo para as cartas não ficarem na página.
-elMao.addEventListener("close", () => { elMao.innerHTML = ""; });
+elJanela.addEventListener("close", () => { elJanela.innerHTML = ""; });
 
 function atualizar() {
   elPainel.innerHTML = partida ? painelDaPartida() : painelInicial();
@@ -299,11 +387,12 @@ function explorarTumba(id) {
 
 const ACOES = {
   escolher(valor) {
-    numeroEscolhido = valor;
-    desenharTumbas(montarTumbas(valor));
+    numeroEscolhido = Number(valor);
+    desenharTumbas(montarTumbas(numeroEscolhido));
   },
   comecar() {
     partida = novaPartida(numeroEscolhido);
+    desenharAltares();
     desenharTumbas(partida.tumbas);
     criarPeoes();
   },
@@ -311,10 +400,14 @@ const ACOES = {
   parar() { ficarParado(partida); },
   explorar() { explorarTumba(tumbasAoAlcance(partida)[0].id); },
   verMao() { abrirMao(); },
+  verDeuses() { abrirDeuses(); },
+  abrirAltar(id) { abrirAltar(id); },
+  pegarPedra(nome) { escolherPedra(partida, nome); },
   encerrar() { encerrarTurno(partida); },
   reiniciar() {
     if (!confirm("Encerrar esta partida e começar outra?")) return;
     partida = null;
+    desenharAltares();
     desenharTumbas(montarTumbas(numeroEscolhido));
     criarPeoes();
   },
@@ -328,13 +421,16 @@ elPainel.addEventListener("click", (evento) => {
     moverPeao(Number(valor));
     return;
   }
-  ACOES[acao](Number(valor));
+  ACOES[acao](valor);
   atualizar();
 });
 
 elTabuleiro.addEventListener("click", (evento) => {
   const casa = evento.target.closest("[data-destino]");
   if (casa && !animando) moverPeao(Number(casa.dataset.destino));
+
+  const altar = evento.target.closest("[data-altar]");
+  if (altar && !animando) abrirAltar(altar.dataset.altar);
 
   const tumba = evento.target.closest("[data-tumba]");
   if (tumba && !animando) {
@@ -346,5 +442,6 @@ elTabuleiro.addEventListener("click", (evento) => {
 // ---------- Início ----------
 
 desenharTabuleiro();
+desenharAltares();
 desenharTumbas(montarTumbas(numeroEscolhido));
 atualizar();

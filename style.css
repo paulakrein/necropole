@@ -65,10 +65,14 @@ button:focus-visible { outline: 3px solid var(--inicio); outline-offset: 2px; }
 .jogadores { margin: 0 0 16px; padding: 0; list-style: none; border-top: 1px solid var(--linha); }
 .jogadores li {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
+  gap: 6px;
   padding: 8px 0;
   border-bottom: 1px solid var(--linha);
 }
+.pedras { display: flex; flex-wrap: wrap; gap: 10px; width: 100%; font-size: 13px; font-weight: normal; }
+.pedras .hieroglifo svg { width: 24px; height: 24px; }
 .jogadores .ativo { font-weight: bold; }
 
 /* ---------- Tabuleiro ---------- */
@@ -90,6 +94,18 @@ button:focus-visible { outline: 3px solid var(--inicio); outline-offset: 2px; }
 .degrau-2 { fill: #6e6e6e; }
 .degrau-3 { fill: #a8a8a8; }
 .degrau-4 { fill: #d6d6d6; }
+
+.altar-deus { cursor: pointer; }
+.altar-deus rect { fill: var(--casa); stroke: var(--linha); stroke-width: 1; }
+.altar-deus:hover rect { fill: var(--fundo); }
+.altar-deus .desenho {
+  fill: none;
+  stroke: var(--simbolo);
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  color: var(--simbolo);
+}
+.altar-deus text { fill: var(--simbolo); font-size: 13px; text-anchor: middle; }
 
 .marcador {
   fill: var(--simbolo);
@@ -117,12 +133,13 @@ button:focus-visible { outline: 3px solid var(--inicio); outline-offset: 2px; }
 .ao-alcance.clicavel { pointer-events: auto; cursor: pointer; }
 .ao-alcance.clicavel:hover { fill: rgba(0, 0, 0, 0.2); }
 
-/* ---------- Mão secreta ---------- */
+/* ---------- Janela e cartas ---------- */
 
-.largo { width: 100%; margin-bottom: 16px; }
+.largo { width: 100%; margin-bottom: 8px; }
+.carta button { width: 100%; margin-top: auto; padding: 8px; }
 .aviso { min-height: 1.2em; }
 
-#mao {
+#janela {
   width: min(640px, calc(100% - 32px));
   max-height: calc(100vh - 32px);
   padding: 20px;
@@ -130,7 +147,7 @@ button:focus-visible { outline: 3px solid var(--inicio); outline-offset: 2px; }
   background: var(--painel);
   color: var(--texto);
 }
-#mao::backdrop { background: rgba(0, 0, 0, 0.75); }
+#janela::backdrop { background: rgba(0, 0, 0, 0.75); }
 
 .cartas {
   display: grid;
