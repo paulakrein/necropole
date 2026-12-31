@@ -6,14 +6,15 @@ const CONFIG = {
 
   // Movimento
   dadoMovimento: 4,        // 4 = D4
-  movimentoExato: true,    // true: anda o valor exato; false: anda até o valor
+  movimentoExato: false,   // true: anda o valor exato; false: anda até o valor
+  podeRecuar: false,       // no movimento comum, o peão só anda para frente
   podeFicarParado: true,   // o jogador pode abrir mão do movimento
 
-  // Tumbas nos cantos triangulares só a partir deste número de jogadores
-  triangulosAPartirDe: 3,
+  // Tesouros só nas casas quadradas. true: também nos cantos triangulares
+  tumbasTriangulares: false,
 
-  // Se não restar nenhum "?" no tabuleiro, todos voltam
-  tumbasVoltam: true,
+  // Os tesouros de uma câmara voltam quando o último jogador sai dela
+  reporTesouros: true,
 
   // Hieróglifos do jogo (os desenhos ficam em script.js, com os mesmos nomes)
   hieroglifos: ["Sol", "Água", "Olho", "Ankh", "Pena", "Pilar", "Pão", "Casa"],
@@ -26,8 +27,13 @@ const CONFIG = {
     { nome: "Muito rara", dado: 10, valor: 250, cartas: 5,  tesouros: ["Coroa"] },
   ],
 
+  // Fuga: igual em todas as escadas
+  ouroParaFugir: 500,
+  pedrasPorSenha: 3,
+
   // Oferendas
-  dadoDoDeus: 4,         // o dado da oferenda precisa ser maior que este
+  dadoDoDeus: 4,
+  empateFavoreceJogador: true, // empate nos dados: a oferenda é aceita
   sortearDeuses: true,   // false: os deuses ficam sempre nos mesmos altares
 
   // Um deus por altar. Cada hieróglifo aparece em três deuses.

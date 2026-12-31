@@ -114,14 +114,19 @@ function alcance(posicao) {
   return itens;
 }
 
-// Tumbas em jogo, conforme o número de jogadores.
-function montarTumbas(numeroDeJogadores) {
-  const comTriangulos = numeroDeJogadores >= CONFIG.triangulosAPartirDe;
+// Número da câmara (0 a 12) de uma posição do trajeto, ou null entre duas câmaras.
+// Os centros ficam a cada 4 casas; a câmara inclui as casas vizinhas ao centro.
+function camaraDaPosicao(posicao) {
+  return posicao % 4 === 2 ? null : Math.round(posicao / 4);
+}
+
+// Todas as tumbas do tabuleiro: id -> tumba.
+function montarTumbas() {
   const tumbas = new Map();
   TRAJETO.forEach((_, posicao) => {
     for (const item of alcance(posicao)) {
-      if (item.tipo === "tumba" && (item.forma === "quadrado" || comTriangulos)) {
-        tumbas.set(item.id, item);
+      if (item.tipo === "tumba" && (item.forma === "quadrado" || CONFIG.tumbasTriangulares)) {
+        tumbas.set(item.id, { ...item, camara: camaraDaPosicao(posicao) });
       }
     }
   });
@@ -198,18 +203,58 @@ function montarAltares() {
   return new Map(altares.map((altar, i) => [altar.id, { ...altar, deus: deuses[i] }]));
 }
 
-// Chance (0 a 1) de o dado da oferenda superar o dado do deus.
-function chanceDaOferenda(dadoDaOferenda) {
-  let vitorias = 0;
+function ofertaVence(dadoOferenda, dadoDeus) {
+  return dadoOferenda > dadoDeus
+    || (CONFIG.empateFavoreceJogador && dadoOferenda === dadoDeus);
+}
+
+// Chance (0 a 1) de ao menos um dos dados oferecidos vencer o dado do deus.
+function chanceDaOferenda(dados) {
+  let soma = 0;
   for (let deus = 1; deus <= CONFIG.dadoDoDeus; deus++) {
-    vitorias += Math.max(0, dadoDaOferenda - deus);
+    let todosPerdem = 1;
+    for (const lados of dados) {
+      let derrotas = 0;
+      for (let valor = 1; valor <= lados; valor++) {
+        if (!ofertaVence(valor, deus)) derrotas += 1;
+      }
+      todosPerdem *= derrotas / lados;
+    }
+    soma += 1 - todosPerdem;
   }
-  return vitorias / (CONFIG.dadoDoDeus * dadoDaOferenda);
+  return soma / CONFIG.dadoDoDeus;
+}
+
+// ---------- Senhas ----------
+
+const ESCADAS = [
+  { id: "escada-0-10", nome: "Escada superior direita" },
+  { id: "escada-0-0", nome: "Escada superior esquerda" },
+  { id: "escada-10-0", nome: "Escada inferior esquerda" },
+  { id: "escada-10-10", nome: "Escada inferior direita" },
+];
+
+// Sorteia uma senha diferente para cada escada: id da escada -> hieróglifos.
+function montarSenhas() {
+  const senhas = new Map();
+  const usadas = new Set();
+  for (const { id } of ESCADAS) {
+    let senha;
+    let chave;
+    do {
+      senha = embaralhar(CONFIG.hieroglifos).slice(0, CONFIG.pedrasPorSenha);
+      chave = [...senha].sort().join();
+    } while (usadas.has(chave));
+    usadas.add(chave);
+    senhas.set(id, senha);
+  }
+  return senhas;
 }
 
 // ---------- Partida ----------
 
 // Fases do turno: "dado" -> "mover" -> "interagir" -> ("pedra") -> "fim"
+// Uma fuga encerra a partida na fase "vitoria".
 // "pedra" só ocorre quando a oferenda é aceita e falta escolher o hieróglifo.
 function novaPartida(numeroDeJogadores) {
   return {
@@ -224,12 +269,14 @@ function novaPartida(numeroDeJogadores) {
       pedras: [],  // pública
     })),
     altares: montarAltares(),
+    senhas: montarSenhas(), // secretas: consulte só por verSenha()
+    vencedor: null,
     oferenda: null,  // resultado da oferenda deste turno
     baralho: embaralhar(montarBaralho()),
     descarte: [],
     aviso: "",       // último acontecimento, visível para todos
     cartaNova: null, // id da carta comprada neste turno
-    tumbas: montarTumbas(numeroDeJogadores),
+    tumbas: montarTumbas(),
   };
 }
 
@@ -255,20 +302,41 @@ function destinos(partida) {
     ? [partida.dado]
     : Array.from({ length: partida.dado }, (_, i) => i + 1);
   return passos
-    .flatMap((n) => [posicao - n, posicao + n])
+    .flatMap((n) => (CONFIG.podeRecuar ? [posicao - n, posicao + n] : [posicao + n]))
     .filter((p) => p >= 0 && p <= ULTIMA_CASA)
     .sort((a, b) => a - b);
+}
+
+// Devolve os tesouros de toda câmara sem jogadores.
+function reporTesouros(partida) {
+  const ocupadas = new Set(partida.jogadores.map((j) => camaraDaPosicao(j.posicao)));
+  let repostos = 0;
+  for (const [id, tumba] of montarTumbas()) {
+    if (!ocupadas.has(tumba.camara) && !partida.tumbas.has(id)) {
+      partida.tumbas.set(id, tumba);
+      repostos += 1;
+    }
+  }
+  if (repostos > 0) partida.aviso = "A câmara ficou vazia, e seus tesouros foram repostos.";
 }
 
 function mover(partida, destino) {
   if (!destinos(partida).includes(destino)) return false;
   jogadorDaVez(partida).posicao = destino;
+  if (CONFIG.reporTesouros) reporTesouros(partida);
   partida.fase = "interagir";
   return true;
 }
 
+// Além da opção do jogador, permite seguir o turno quando não há para onde andar.
+function podeFicarParado(partida) {
+  if (!["dado", "mover"].includes(partida.fase)) return false;
+  return CONFIG.podeFicarParado
+    || (partida.fase === "mover" && destinos(partida).length === 0);
+}
+
 function ficarParado(partida) {
-  if (!CONFIG.podeFicarParado || !["dado", "mover"].includes(partida.fase)) return;
+  if (!podeFicarParado(partida)) return;
   partida.fase = "interagir";
 }
 
@@ -299,10 +367,6 @@ function explorar(partida, idDaTumba) {
     partida.aviso = `${jogador.nome} abriu uma tumba vazia: não há cartas no baralho.`;
   }
 
-  if (partida.tumbas.size === 0 && CONFIG.tumbasVoltam) {
-    partida.tumbas = montarTumbas(partida.jogadores.length);
-    partida.aviso += " Era a última tumba: todas voltaram.";
-  }
   partida.fase = "fim";
   return true;
 }
@@ -321,23 +385,27 @@ function cartasAceitas(partida, deus) {
     .filter((carta) => carta.hieroglifos.some((h) => deus.hieroglifos.includes(h)));
 }
 
-// Sacrifica uma carta. O tesouro é descartado com qualquer resultado.
-function ofertar(partida, idDoAltar, idDaCarta) {
+// Sacrifica uma ou mais cartas. Cada uma lança o próprio dado contra um único
+// dado do deus; basta um deles vencer para o jogador ganhar uma pedra.
+// Todos os tesouros oferecidos são descartados, com qualquer resultado.
+function ofertar(partida, idDoAltar, idsDasCartas) {
   const altar = altaresAoAlcance(partida).find((a) => a.id === idDoAltar);
   if (!altar) return false;
   const jogador = jogadorDaVez(partida);
-  const carta = cartasAceitas(partida, altar.deus).find((c) => c.id === idDaCarta);
-  if (!carta) return false;
+  const cartas = cartasAceitas(partida, altar.deus).filter((c) => idsDasCartas.includes(c.id));
+  if (cartas.length === 0 || cartas.length !== idsDasCartas.length) return false;
 
-  jogador.mao = jogador.mao.filter((c) => c !== carta);
-  partida.descarte.push(carta);
+  jogador.mao = jogador.mao.filter((c) => !cartas.includes(c));
+  partida.descarte.push(...cartas);
 
   const dadoDeus = lancarDado(CONFIG.dadoDoDeus);
-  const dadoOferenda = lancarDado(carta.dado);
-  const aceita = dadoOferenda > dadoDeus;
-  partida.oferenda = { deus: altar.deus, carta, dadoDeus, dadoOferenda, aceita };
-  partida.aviso = `${jogador.nome} ofereceu ${carta.nome} (D${carta.dado}) a ${altar.deus.nome}: `
-    + `${dadoOferenda} contra ${dadoDeus}. Oferenda ${aceita ? "aceita" : "recusada"}.`;
+  const lances = cartas.map((carta) => ({ carta, valor: lancarDado(carta.dado) }));
+  const aceita = lances.some((lance) => ofertaVence(lance.valor, dadoDeus));
+  const resumo = lances.map(({ carta, valor }) => `${carta.nome} (D${carta.dado}: ${valor})`).join(" + ");
+
+  partida.oferenda = { deus: altar.deus, lances, dadoDeus, aceita };
+  partida.aviso = `${jogador.nome} ofereceu ${resumo}. ${altar.deus.nome} tirou ${dadoDeus}. `
+    + `Oferenda ${aceita ? "aceita" : "recusada"}.`;
   partida.fase = aceita ? "pedra" : "fim";
   return true;
 }
@@ -348,6 +416,32 @@ function escolherPedra(partida, hieroglifo) {
   jogador.pedras.push(hieroglifo);
   partida.aviso += ` ${jogador.nome} recebeu a pedra ${hieroglifo}.`;
   partida.fase = "fim";
+  return true;
+}
+
+// Escada em frente ao jogador da vez, ou undefined.
+function escadaEmFrente(partida) {
+  const item = alcance(jogadorDaVez(partida).posicao).find((i) => i.tipo === "escada");
+  return item && ESCADAS.find((escada) => escada.id === item.id);
+}
+
+// Senha da escada em frente e o que falta para fugir.
+// Ver a senha não gasta a interação; longe da escada, devolve null.
+function verSenha(partida) {
+  const escada = escadaEmFrente(partida);
+  if (!escada) return null;
+  const jogador = jogadorDaVez(partida);
+  const senha = partida.senhas.get(escada.id);
+  const ouro = totalDeOuro(jogador);
+  const completa = senha.every((h) => jogador.pedras.includes(h));
+  return { escada, senha, ouro, cumpre: completa && ouro >= CONFIG.ouroParaFugir };
+}
+
+// Fugir é a interação do turno.
+function fugir(partida) {
+  if (partida.fase !== "interagir" || !verSenha(partida)?.cumpre) return false;
+  partida.vencedor = partida.vez;
+  partida.fase = "vitoria";
   return true;
 }
 
