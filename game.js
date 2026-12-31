@@ -74,9 +74,18 @@ function direcaoDaCamara(linha, coluna) {
 
 // ---------- Alcance ----------
 
+// Uma casa com parede diagonal tem dois triângulos, um de cada câmara.
+// ladoL e ladoC apontam para o centro da câmara a que este pertence.
+function tumbaTriangular(linha, coluna, ladoL, ladoC) {
+  return {
+    tipo: "tumba", forma: "triangulo", linha, coluna, ladoL, ladoC,
+    id: `tumba-${linha}-${coluna}-${ladoL}-${ladoC}`,
+  };
+}
+
 // Tudo que encosta em uma casa do trajeto:
-//   centro da câmara:  tumbas quadradas e, na diagonal, a escada
-//   casa vizinha dele: duas tumbas triangulares da mesma câmara
+//   centro da câmara:  tumbas quadradas de lado; na diagonal, os triângulos e a escada
+//   casa vizinha dele: duas tumbas triangulares da mesma câmara, de lado
 //   entre câmaras:     altares
 function alcance(posicao) {
   const [l, c] = TRAJETO[posicao];
@@ -86,6 +95,8 @@ function alcance(posicao) {
     for (const [dl, dc] of DIAGONAIS) {
       if (tipoDaCasa(l + dl, c + dc) === "escada") {
         itens.push({ tipo: "escada", id: `escada-${l + dl}-${c + dc}`, linha: l + dl, coluna: c + dc });
+      } else {
+        itens.push(tumbaTriangular(l + dl, c + dc, -dl, -dc));
       }
     }
   }
@@ -102,13 +113,9 @@ function alcance(posicao) {
     } else if (tipo === "tesouro" && ehCentroDeCamara(l, c)) {
       itens.push({ tipo: "tumba", forma: "quadrado", id: `tumba-${linha}-${coluna}`, linha, coluna });
     } else if (tipo === "parede" && direcaoCentro) {
-      // A mesma casa tem dois triângulos; "ladoL" e "ladoC" dizem qual é o desta câmara.
       const ladoL = Math.sign(l + direcaoCentro[0] - linha);
       const ladoC = Math.sign(c + direcaoCentro[1] - coluna);
-      itens.push({
-        tipo: "tumba", forma: "triangulo", linha, coluna, ladoL, ladoC,
-        id: `tumba-${linha}-${coluna}-${ladoL}-${ladoC}`,
-      });
+      itens.push(tumbaTriangular(linha, coluna, ladoL, ladoC));
     }
   }
   return itens;

@@ -354,6 +354,26 @@ function abrirOferenda(id) {
   "Cancelar");
 }
 
+function abrirSenha() {
+  const consulta = verSenha(partida);
+  if (!consulta) return;
+  const { escada, senha, ouro, cumpre } = consulta;
+  const { pedras } = jogadorDaVez(partida);
+  const meta = CONFIG.ouroParaFugir;
+
+  let final;
+  if (!cumpre) final = "<p>Ainda não dá para fugir por aqui. Memorize a senha: ela só aparece em frente a esta escada.</p>";
+  else if (partida.fase === "interagir") final = `<p><button class="principal" data-fugir>Fugir da necrópole</button></p>`;
+  else if (["fim", "pedra"].includes(partida.fase)) final = "<p>Você tem tudo, mas já interagiu neste turno. Fuja no próximo.</p>";
+  else final = "<p>Você tem tudo. Fique parado e depois abra a senha de novo para fugir.</p>";
+
+  mostrarJanela(escada.nome, `
+    <ul class="cartas senha">${senha.map((h) => `
+      <li class="carta">${hieroglifo(h)}<span>${pedras.includes(h) ? "✓ você tem" : "falta"}</span></li>`).join("")}</ul>
+    <p>Moedas: <strong>${ouro}</strong> de ${meta} ${ouro >= meta ? "✓" : ""}</p>
+    ${final}`, "Esconder senha");
+}
+
 const cartasMarcadas = () =>
   [...elJanela.querySelectorAll('input[name="oferta"]:checked')].map((caixa) => Number(caixa.value));
 
