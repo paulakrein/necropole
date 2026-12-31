@@ -125,7 +125,8 @@ function montarTumbas() {
   const tumbas = new Map();
   TRAJETO.forEach((_, posicao) => {
     for (const item of alcance(posicao)) {
-      if (item.tipo === "tumba" && (item.forma === "quadrado" || CONFIG.tumbasTriangulares)) {
+      const emJogo = item.forma === "quadrado" ? CONFIG.tumbasNosQuadrados : CONFIG.tumbasNosTriangulos;
+      if (item.tipo === "tumba" && emJogo) {
         tumbas.set(item.id, { ...item, camara: camaraDaPosicao(posicao) });
       }
     }

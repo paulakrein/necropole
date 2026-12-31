@@ -10,8 +10,9 @@ const CONFIG = {
   podeRecuar: false,       // no movimento comum, o peão só anda para frente
   podeFicarParado: true,   // o jogador pode abrir mão do movimento
 
-  // Tesouros só nas casas quadradas. true: também nos cantos triangulares
-  tumbasTriangulares: false,
+  // Onde ficam os tesouros
+  tumbasNosQuadrados: false,
+  tumbasNosTriangulos: true,
 
   // Os tesouros de uma câmara voltam quando o último jogador sai dela
   reporTesouros: true,
