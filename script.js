@@ -174,6 +174,7 @@ function posicionarPeoes(posicoes) {
     const y = canto(l) + (i < 2 ? 16 : 44);
     const peao = document.getElementById(`peao-${i}`);
     peao.style.transform = `translate(${x}px, ${y}px)`;
+    peao.classList.toggle("preso", partida.jogadores[i].preso > 0);
     peao.classList.toggle("da-vez", i === partida.vez);
     peao.classList.toggle("andando", animando && i === partida.vez);
   });
@@ -257,6 +258,10 @@ function painelDaVitoria() {
     <button class="principal" data-acao="reiniciar">Nova partida</button>`;
 }
 
+function rodadasPreso({ preso }) {
+  return preso === 1 ? "Última rodada." : `Faltam ${preso} rodadas.`;
+}
+
 function situacaoDaMumia() {
   const { posicao, sentido, dado } = partida.mumia;
   if (mumiaParalisada(partida)) {
@@ -272,12 +277,14 @@ function painelDaPartida() {
       <span>${j.nome}</span>
       <span>${j.mao.length} ${j.mao.length === 1 ? "carta" : "cartas"} · casa ${j.posicao}</span>
       <span class="pedras">${j.pedras.length ? j.pedras.map(hieroglifo).join("") : "sem pedras"}</span>
+      ${j.preso > 0 ? `<span class="preso-aviso">parado pela múmia · ${j.preso}</span>` : ""}
     </li>`).join("");
   return `
     <h2>${jogadorDaVez(partida).nome}</h2>
     <p>Rodada: ${partida.rodada}</p>
     <p aria-live="polite">Dado: <strong>${partida.dado ?? "–"}</strong></p>
     ${partida.fase === "interagir" && !animando ? `<p>Ao alcance: ${resumoDoAlcance()}</p>` : ""}
+    ${partida.fase === "preso" ? `<p><strong>Parado pela múmia.</strong> ${rodadasPreso(jogadorDaVez(partida))} Você não pode andar nem interagir.</p>` : ""}
     ${partida.fase === "pedra" ? "<p><strong>Oferenda aceita!</strong> Escolha uma pedra:</p>" : ""}
     <div class="botoes">${acoesDaFase()}</div>
     <button class="largo" data-acao="verMao" ${animando ? "disabled" : ""}>Ver minha mão${partida.cartaNova ? " (carta nova)" : ""}</button>
@@ -383,6 +390,7 @@ function abrirSenha() {
   let final;
   if (!cumpre) final = "<p>Ainda não dá para fugir por aqui. Memorize a senha: ela só aparece em frente a esta escada.</p>";
   else if (partida.fase === "interagir") final = `<p><button class="principal" data-fugir>Fugir da necrópole</button></p>`;
+  else if (partida.fase === "preso") final = "<p>Você tem tudo, mas está parado pela múmia.</p>";
   else if (["fim", "pedra"].includes(partida.fase)) final = "<p>Você tem tudo, mas já interagiu neste turno. Fuja no próximo.</p>";
   else final = "<p>Você tem tudo. Fique parado e depois abra a senha de novo para fugir.</p>";
 

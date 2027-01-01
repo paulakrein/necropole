@@ -21,7 +21,8 @@ const CONFIG = {
   // Múmia: sai do início e anda ao fim de cada rodada, indo e voltando pelo trajeto
   mumiaAtiva: true,
   dadoDaMumia: 4,
-  rodadasParalisada: 3,
+  rodadasParalisada: 3,         // espera da múmia no início da partida
+  rodadasPresoPelaMumia: 3,     // quanto tempo o jogador alcançado fica parado
 
   // Hieróglifos do jogo (os desenhos ficam em script.js, com os mesmos nomes)
   hieroglifos: ["Sol", "Água", "Olho", "Ankh", "Pena", "Pilar", "Pão", "Casa"],

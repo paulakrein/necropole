@@ -262,6 +262,7 @@ function montarSenhas() {
 // ---------- Partida ----------
 
 // Fases do turno: "dado" -> "mover" -> "interagir" -> ("pedra") -> "fim"
+// Quem foi alcançado pela múmia fica na fase "preso": só pode usar um item e encerrar.
 // Uma fuga encerra a partida na fase "vitoria".
 // "pedra" só ocorre quando a oferenda é aceita e falta escolher o hieróglifo.
 function novaPartida(numeroDeJogadores) {
@@ -275,6 +276,7 @@ function novaPartida(numeroDeJogadores) {
       posicao: 0,
       mao: [],     // secreta
       pedras: [],  // pública
+      preso: 0,    // rodadas que ainda fica parado por causa da múmia
     })),
     altares: montarAltares(),
     senhas: montarSenhas(), // secretas: consulte só por verSenha()
@@ -498,10 +500,11 @@ function moverMumia(partida) {
   }
   partida.aviso = `A múmia tirou ${mumia.dado} e foi para a casa ${mumia.posicao}.`;
 
-  // O efeito do encontro ainda não foi definido: por enquanto, só o aviso.
-  const alcancados = partida.jogadores.filter((j) => caminho.includes(j.posicao));
-  if (alcancados.length) {
-    partida.aviso += ` Ela alcançou: ${alcancados.map((j) => j.nome).join(", ")}.`;
+  // Alcança quem está em qualquer casa percorrida. Quem já está preso não recomeça a contagem.
+  const alcancados = partida.jogadores.filter((j) => j.preso === 0 && caminho.includes(j.posicao));
+  for (const jogador of alcancados) {
+    jogador.preso = CONFIG.rodadasPresoPelaMumia;
+    partida.aviso += ` Alcançou ${jogador.nome}, que fica parado por ${jogador.preso} rodadas.`;
   }
   return caminho;
 }
@@ -509,14 +512,15 @@ function moverMumia(partida) {
 // Passa a vez. Depois do último jogador, a múmia anda e começa outra rodada.
 // Retorna o caminho da múmia (vazio se ela não andou).
 function encerrarTurno(partida) {
-  if (!["interagir", "fim"].includes(partida.fase)) return [];
+  if (!["interagir", "fim", "preso"].includes(partida.fase)) return [];
+  if (partida.fase === "preso") jogadorDaVez(partida).preso -= 1;
   let caminhoDaMumia = [];
   partida.vez = (partida.vez + 1) % partida.jogadores.length;
   if (partida.vez === 0) {
     caminhoDaMumia = moverMumia(partida);
     partida.rodada += 1;
   }
-  partida.fase = "dado";
+  partida.fase = jogadorDaVez(partida).preso > 0 ? "preso" : "dado";
   partida.dado = null;
   partida.cartaNova = null;
   partida.oferenda = null;

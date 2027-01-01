@@ -76,6 +76,7 @@ button:focus-visible { outline: 3px solid var(--inicio); outline-offset: 2px; }
 }
 .pedras { display: flex; flex-wrap: wrap; gap: 10px; width: 100%; font-size: 13px; font-weight: normal; }
 .pedras .hieroglifo svg { width: 24px; height: 24px; }
+.preso-aviso { width: 100%; font-size: 13px; }
 .jogadores .ativo { font-weight: bold; }
 
 /* ---------- Tabuleiro ---------- */
@@ -221,6 +222,8 @@ button:focus-visible { outline: 3px solid var(--inicio); outline-offset: 2px; }
 .peao-4 text { fill: #111111; }
 .mumia path { fill: #111111; stroke: #ffffff; stroke-width: 2; }
 .mumia text { fill: #ffffff; font-size: 13px; }
+.peao.preso circle { stroke-dasharray: 3 3; }
+.peao.preso { opacity: 0.55; }
 .peao.da-vez circle { stroke-width: 4; }
 
 @media (prefers-reduced-motion: reduce) {
