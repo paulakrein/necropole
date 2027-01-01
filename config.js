@@ -14,10 +14,6 @@ const CONFIG = {
   tumbasNosQuadrados: false,
   tumbasNosTriangulos: true,
 
-  // Quando os tesouros voltam ao tabuleiro
-  camarasRepostasPorBencao: 3,  // câmaras vizinhas ao altar; 0 desliga
-  reporAoEsvaziarCamara: false, // true: também quando o último jogador sai da câmara
-
   // Múmia: sai do início e anda ao fim de cada rodada, indo e voltando pelo trajeto
   mumiaAtiva: true,
   dadoDaMumia: 4,
@@ -30,15 +26,36 @@ const CONFIG = {
   // Baralho de tesouros: 66 cartas. "dado" é o dado da oferenda.
   // O que cada efeito faz está programado em game.js, em EFEITOS, com o mesmo nome do item.
   itens: [
-    { nome: "Amuleto", raridade: "Comum",      dado: 4,  valor: 50,  cartas: 10, texto: "A múmia fica paralisada por 1 rodada." },
-    { nome: "Vaso",    raridade: "Comum",      dado: 4,  valor: 50,  cartas: 9,  texto: "Você está imune à múmia nessa rodada." },
-    { nome: "Anel",    raridade: "Comum",      dado: 4,  valor: 50,  cartas: 9,  texto: "Se estiver paralisado pela múmia, volte a andar. Ainda nessa rodada, você pode andar 1D4. Encerre o turno." },
-    { nome: "Colar",   raridade: "Incomum",    dado: 6,  valor: 100, cartas: 7,  texto: "Nessa rodada, ao fazer uma oferenda, escolha dois hieróglifos (podem ser iguais). Só vale se a oferenda for aceita." },
-    { nome: "Punhal",  raridade: "Incomum",    dado: 6,  valor: 100, cartas: 6,  texto: "Roube um item aleatório de um jogador na sua casa, ou em uma casa adjacente." },
-    { nome: "Espelho", raridade: "Incomum",    dado: 6,  valor: 100, cartas: 6,  texto: "Nessa rodada, ao fazer uma oferenda, cada tesouro oferecido lança dois dados, e vale o melhor de todos." },
-    { nome: "Máscara", raridade: "Rara",       dado: 8,  valor: 150, cartas: 7,  texto: "Roube um hieróglifo à sua escolha de um jogador na sua casa, ou em uma casa adjacente." },
-    { nome: "Cetro",   raridade: "Rara",       dado: 8,  valor: 150, cartas: 7,  texto: "Escolha um jogador para perder sua próxima vez. Caso ele já tenha jogado nesta rodada, ele perde a da rodada seguinte." },
-    { nome: "Coroa",   raridade: "Muito rara", dado: 10, valor: 250, cartas: 5,  texto: "Se tiver hieróglifos repetidos, troque um deles por qualquer outro." },
+    { nome: "Amuleto", raridade: "Comum", dado: 4, valor: 50, cartas: 6,
+      texto: "A múmia fica paralisada por 1 rodada." },
+    { nome: "Vaso", raridade: "Comum", dado: 4, valor: 50, cartas: 6,
+      texto: "Você está imune à múmia nessa rodada." },
+    { nome: "Anel", raridade: "Comum", dado: 4, valor: 50, cartas: 6,
+      texto: "Se estiver paralisado pela múmia, volte a andar. Ainda nessa rodada, você pode andar 1D4. Encerre o turno." },
+    { nome: "Colar", raridade: "Incomum", dado: 6, valor: 100, cartas: 4,
+      texto: "Nessa rodada, ao fazer uma oferenda, escolha dois hieróglifos (podem ser iguais). Só vale se a oferenda for aceita." },
+    { nome: "Punhal", raridade: "Incomum", dado: 6, valor: 100, cartas: 4,
+      texto: "Roube um item aleatório de um jogador na sua casa, ou em uma casa adjacente." },
+    { nome: "Espelho", raridade: "Incomum", dado: 6, valor: 100, cartas: 4,
+      texto: "Escolha um jogador para perder sua próxima vez. Caso ele já tenha jogado nesta rodada, ele perde a da rodada seguinte." },
+    { nome: "Máscara", raridade: "Rara", dado: 8, valor: 150, cartas: 3,
+      texto: "Se tiver hieróglifos repetidos, troque um deles por qualquer outro." },
+    { nome: "Cetro", raridade: "Rara", dado: 8, valor: 150, cartas: 4,
+      texto: "Nessa rodada, ao fazer uma oferenda, cada tesouro oferecido lança dois dados, e vale o melhor de todos." },
+    { nome: "Coroa", raridade: "Muito rara", dado: 10, valor: 250, cartas: 2,
+      texto: "Roube um hieróglifo à sua escolha de um jogador na sua casa, ou em uma casa adjacente." },
+    { nome: "Kit de Explorador", raridade: "Comum", dado: 4, valor: 50, cartas: 6,
+      texto: "Ao explorar a tumba, compre dois itens em vez de um." },
+    { nome: "Tocha", raridade: "Comum", dado: 4, valor: 50, cartas: 6,
+      texto: "Todos os tesouros já explorados da câmara em que você está reaparecem." },
+    { nome: "Mochila do Viajante", raridade: "Incomum", dado: 6, valor: 100, cartas: 4,
+      texto: "Todos os adversários não podem usar itens em seus próximos turnos." },
+    { nome: "Néctar", raridade: "Rara", dado: 8, valor: 150, cartas: 4,
+      texto: "Todos os adversários atrás de você escolhem um item para te dar." },
+    { nome: "Caneta tinteiro", raridade: "Rara", dado: 8, valor: 150, cartas: 4,
+      texto: "Escolha um hieróglifo seu e troque-o por qualquer outro." },
+    { nome: "Mapa", raridade: "Muito rara", dado: 10, valor: 250, cartas: 3,
+      texto: "Escolha qualquer porta e veja sua senha (independente da casa em que estiver)." },
   ],
   itensPorTurno: 1,
   dadoDoAnel: 4,

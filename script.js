@@ -210,6 +210,9 @@ function painelInicial() {
 
 function acoesDaFase() {
   if (animando) return "";
+  if (partida.fase === "doar") {
+    return `<button class="principal" data-acao="abrirDoacao">${partida.doadores[0].nome}: escolher item</button>`;
+  }
   const { posicao } = jogadorDaVez(partida);
   const parar = podeFicarParado(partida)
     ? `<button data-acao="parar">Ficar parado</button>` : "";
@@ -263,8 +266,10 @@ function efeitosAtivos(j) {
   const daVez = j === jogadorDaVez(partida);
   const efeitos = [];
   if (j.imune) efeitos.push("imune à múmia nesta rodada");
-  if (daVez && partida.colar) efeitos.push("Colar: duas pedras nesta oferenda");
-  if (daVez && partida.espelho) efeitos.push("Espelho: dobro de dados nesta oferenda");
+  if (j.semItens) efeitos.push(daVez ? "sem usar itens neste turno" : "sem usar itens no próximo turno");
+  if (daVez && partida.cartasPorTumba > 1) efeitos.push("Kit: dois itens nesta exploração");
+  if (daVez && partida.pedrasDobradas) efeitos.push("Colar: duas pedras nesta oferenda");
+  if (daVez && partida.dadosDobrados) efeitos.push("Cetro: dobro de dados nesta oferenda");
   return efeitos.map((e) => `<span class="preso-aviso">${e}</span>`).join("");
 }
 
@@ -288,7 +293,7 @@ function painelDaPartida() {
       <span>${j.nome}</span>
       <span>${j.mao.length} ${j.mao.length === 1 ? "carta" : "cartas"} · casa ${j.posicao}</span>
       <span class="pedras">${j.pedras.length ? j.pedras.map(hieroglifo).join("") : "sem pedras"}</span>
-      ${j.preso > 0 ? `<span class="preso-aviso">${j.presoPor === "cetro" ? "paralisado pelo Cetro" : "parado pela múmia"} · ${j.preso}</span>` : ""}
+      ${j.preso > 0 ? `<span class="preso-aviso">${j.presoPor === "item" ? "perde a vez" : "parado pela múmia"} · ${j.preso}</span>` : ""}
       ${efeitosAtivos(j)}
     </li>`).join("");
   return `
@@ -296,11 +301,13 @@ function painelDaPartida() {
     <p>Rodada: ${partida.rodada}</p>
     <p aria-live="polite">Dado: <strong>${partida.dado ?? "–"}</strong></p>
     ${partida.fase === "interagir" && !animando ? `<p>Ao alcance: ${resumoDoAlcance()}</p>` : ""}
-    ${partida.fase === "preso" ? `<p><strong>${jogadorDaVez(partida).presoPor === "cetro" ? "Paralisado pelo Cetro." : "Parado pela múmia."}</strong> ${rodadasPreso(jogadorDaVez(partida))} Você só pode usar um item.</p>` : ""}
+    ${partida.fase === "preso" ? `<p><strong>${jogadorDaVez(partida).presoPor === "item" ? "Você perdeu a vez." : "Parado pela múmia."}</strong> ${rodadasPreso(jogadorDaVez(partida))} Você só pode usar um item.</p>` : ""}
+    ${partida.fase === "doar" ? `<p><strong>Néctar.</strong> Passe a tela para ${partida.doadores[0].nome}, que vai dar um item a ${jogadorDaVez(partida).nome}.</p>` : ""}
     ${partida.fase === "pedra" ? `<p><strong>Oferenda aceita!</strong> ${partida.oferenda.pedras > 1 ? `Escolha ${partida.oferenda.pedras} pedras, uma de cada vez:` : "Escolha uma pedra:"}</p>` : ""}
     <div class="botoes">${acoesDaFase()}</div>
-    <button class="largo" data-acao="verMao" ${animando ? "disabled" : ""}>Ver mão e usar item${partida.cartaNova ? " (carta nova)" : ""}</button>
-    ${escadaEmFrente(partida) && !animando ? `<button class="largo" data-acao="verSenha">Ver senha da escada (secreta)</button>` : ""}
+    ${partida.fase === "doar" ? "" : `<button class="largo" data-acao="verMao" ${animando ? "disabled" : ""}>Ver mão e usar item${partida.cartasNovas.length ? " (carta nova)" : ""}</button>`}
+    ${partida.mapa && partida.fase !== "doar" ? `<button class="largo" data-acao="verMapa">Rever senha do Mapa (secreta)</button>` : ""}
+    ${escadaEmFrente(partida) && partida.fase !== "doar" && !animando ? `<button class="largo" data-acao="verSenha">Ver senha da escada (secreta)</button>` : ""}
     <button class="largo" data-acao="verDeuses">Ver deuses</button>
     <p class="aviso" aria-live="polite">${partida.aviso}</p>
     <ul class="jogadores">${lista}${CONFIG.mumiaAtiva ? `<li><span>Múmia</span><span>${situacaoDaMumia()}</span></li>` : ""}</ul>
@@ -327,13 +334,13 @@ function hieroglifo(nome) {
 // "rodape" permite acrescentar um botão à carta.
 function carta(c, rodape = "") {
   return `
-    <li class="carta ${c.id === partida.cartaNova ? "nova" : ""}">
+    <li class="carta ${partida.cartasNovas.includes(c.id) ? "nova" : ""}">
       <strong>${c.nome}</strong>
       <span>${c.raridade} · D${c.dado}</span>
       <span class="simbolos">${c.hieroglifos.map(hieroglifo).join("")}</span>
       <span class="valor">${c.valor} moedas</span>
       <span class="efeito">${c.texto}</span>
-      ${c.id === partida.cartaNova ? `<span class="selo">nova</span>` : ""}
+      ${partida.cartasNovas.includes(c.id) ? `<span class="selo">nova</span>` : ""}
       ${rodape}
     </li>`;
 }
@@ -379,9 +386,32 @@ function abrirItem(id) {
 }
 
 function confirmarItem(id, opcao) {
+  const mapaAntes = partida.mapa;
   if (!usarItem(partida, id, opcao)) return;
-  elJanela.close();
+  if (partida.mapa !== mapaAntes) abrirMapa();
+  else elJanela.close();
   atualizar();
+}
+
+// Senha vista com o Mapa. Pode ser reaberta até o fim do turno.
+function abrirMapa() {
+  const { pedras } = jogadorDaVez(partida);
+  mostrarJanela(partida.mapa.nome, `
+    ${cartasDaSenha(partida.senhas.get(partida.mapa.id), pedras)}
+    <p>Memorize: você só pode rever esta senha até o fim do turno.</p>`, "Esconder senha");
+}
+
+function cartasDaSenha(senha, pedras) {
+  return `<ul class="cartas senha">${senha.map((h) => `
+      <li class="carta">${hieroglifo(h)}<span>${pedras.includes(h) ? "✓ você tem" : "falta"}</span></li>`).join("")}</ul>`;
+}
+
+// Néctar: o adversário vê a própria mão e escolhe o item que vai dar.
+function abrirDoacao() {
+  const [doador] = partida.doadores;
+  const botao = (c) => `<button class="principal" data-doar="${c.id}">Dar este item</button>`;
+  mostrarJanela(`${doador.nome}: dê um item a ${jogadorDaVez(partida).nome}`, `
+    <ul class="cartas mao">${[...doador.mao].sort(porValor).map((c) => carta(c, botao(c))).join("")}</ul>`, "Esconder mão");
 }
 
 function abrirDeuses() {
@@ -436,8 +466,7 @@ function abrirSenha() {
   else final = "<p>Você tem tudo. Fique parado e depois abra a senha de novo para fugir.</p>";
 
   mostrarJanela(escada.nome, `
-    <ul class="cartas senha">${senha.map((h) => `
-      <li class="carta">${hieroglifo(h)}<span>${pedras.includes(h) ? "✓ você tem" : "falta"}</span></li>`).join("")}</ul>
+    ${cartasDaSenha(senha, pedras)}
     <p>Moedas: <strong>${ouro}</strong> de ${meta} ${ouro >= meta ? "✓" : ""}</p>
     ${final}`, "Esconder senha");
 }
@@ -459,6 +488,13 @@ elJanela.addEventListener("change", () => {
 
 elJanela.addEventListener("click", (evento) => {
   if (evento.target.closest("[data-fugir]") && fugir(partida)) {
+    elJanela.close();
+    atualizar();
+    return;
+  }
+
+  const doar = evento.target.closest("[data-doar]");
+  if (doar && doarItem(partida, Number(doar.dataset.doar))) {
     elJanela.close();
     atualizar();
     return;
@@ -545,6 +581,8 @@ const ACOES = {
   explorar() { explorar(partida, tumbasAoAlcance(partida)[0].id); },
   verMao() { abrirMao(); },
   verSenha() { abrirSenha(); },
+  verMapa() { abrirMapa(); },
+  abrirDoacao() { abrirDoacao(); },
   verDeuses() { abrirDeuses(); },
   abrirAltar(id) { abrirAltar(id); },
   pegarPedra(nome) { escolherPedra(partida, nome); },
