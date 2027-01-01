@@ -198,6 +198,10 @@ button:focus-visible { outline: 3px solid var(--inicio); outline-offset: 2px; }
   stroke-linejoin: round;
 }
 .valor { font-weight: bold; }
+.efeito, .impedimento { font-size: 14px; }
+.impedimento { margin-top: auto; color: var(--inicio); }
+.mao { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+.carta button { width: 100%; margin-top: auto; padding: 8px; }
 .senha { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .senha .carta { align-items: center; text-align: center; }
 

@@ -169,16 +169,9 @@ function paresDeHieroglifos() {
 function montarBaralho() {
   const pares = paresDeHieroglifos();
   const cartas = [];
-  for (const raridade of CONFIG.raridades) {
-    for (let i = 0; i < raridade.cartas; i++) {
-      cartas.push({
-        id: cartas.length + 1,
-        nome: raridade.tesouros[i % raridade.tesouros.length],
-        raridade: raridade.nome,
-        dado: raridade.dado,
-        valor: raridade.valor,
-        hieroglifos: pares[cartas.length % pares.length],
-      });
+  for (const { cartas: copias, ...item } of CONFIG.itens) {
+    for (let i = 0; i < copias; i++) {
+      cartas.push({ ...item, id: cartas.length + 1, hieroglifos: pares[cartas.length % pares.length] });
     }
   }
   return cartas;
@@ -276,7 +269,9 @@ function novaPartida(numeroDeJogadores) {
       posicao: 0,
       mao: [],     // secreta
       pedras: [],  // pública
-      preso: 0,    // rodadas que ainda fica parado por causa da múmia
+      preso: 0,    // rodadas que ainda fica parado
+      presoPor: null,     // "mumia" ou "cetro"
+      imune: false,       // Vaso: a múmia não o prende até o fim da rodada
       passouPreso: false, // não jogou nesta rodada por estar preso
     })),
     altares: montarAltares(),
@@ -288,7 +283,11 @@ function novaPartida(numeroDeJogadores) {
     aviso: "",       // último acontecimento, visível para todos
     cartaNova: null, // id da carta comprada neste turno
     tumbas: montarTumbas(),
-    mumia: { posicao: 0, sentido: 1, dado: null }, // sentido: 1 vai, -1 volta
+    mumia: { posicao: 0, sentido: 1, dado: null, amuleto: false }, // sentido: 1 vai, -1 volta
+    itensUsados: 0,      // neste turno
+    colar: false,        // Colar: a oferenda aceita neste turno rende duas pedras
+    espelho: false,      // Espelho: a oferenda deste turno lança o dobro de dados
+    andarEEncerrar: false, // Anel: depois de andar, o jogador não interage
   };
 }
 
@@ -374,6 +373,11 @@ function camarasDoAltar(altar) {
     .slice(0, CONFIG.camarasRepostasPorBencao);
 }
 
+function prender(jogador, rodadas, causa) {
+  jogador.preso = rodadas;
+  jogador.presoPor = causa;
+}
+
 function mover(partida, destino) {
   if (!destinos(partida).includes(destino)) return false;
   const jogador = jogadorDaVez(partida);
@@ -391,15 +395,15 @@ function mover(partida, destino) {
   if (CONFIG.reporAoEsvaziarCamara) reporCamarasVazias(partida);
 
   // Parar na casa da múmia prende o jogador, que também não interage neste turno.
-  if (mumiaEm(partida, destino)) {
-    jogador.preso = CONFIG.rodadasPresoPelaMumia;
+  if (mumiaEm(partida, destino) && !jogador.imune) {
+    prender(jogador, CONFIG.rodadasPresoPelaMumia, "mumia");
     partida.aviso = `${jogador.nome} parou na casa da múmia e fica parado por ${jogador.preso} rodadas.`;
     orientarMumia(partida);
     partida.fase = "fim";
     return true;
   }
   orientarMumia(partida);
-  partida.fase = "interagir";
+  partida.fase = partida.andarEEncerrar ? "fim" : "interagir";
   return true;
 }
 
@@ -412,7 +416,7 @@ function podeFicarParado(partida) {
 
 function ficarParado(partida) {
   if (!podeFicarParado(partida)) return;
-  partida.fase = "interagir";
+  partida.fase = partida.andarEEncerrar ? "fim" : "interagir";
 }
 
 // O que o jogador da vez pode tocar agora (só tumbas ainda em jogo).
@@ -460,6 +464,16 @@ function cartasAceitas(partida, deus) {
     .filter((carta) => carta.hieroglifos.some((h) => deus.hieroglifos.includes(h)));
 }
 
+// Espelho: cada tesouro oferecido lança dois dados.
+function dadosPorCarta(partida) {
+  return partida.espelho ? 2 : 1;
+}
+
+// Colar: a bênção rende duas pedras.
+function pedrasPorBencao(partida) {
+  return partida.colar ? 2 : 1;
+}
+
 // Sacrifica uma ou mais cartas. Cada uma lança o próprio dado contra um único
 // dado do deus; basta um deles vencer para o jogador ganhar uma pedra.
 // Todos os tesouros oferecidos são descartados, com qualquer resultado.
@@ -474,11 +488,14 @@ function ofertar(partida, idDoAltar, idsDasCartas) {
   partida.descarte.push(...cartas);
 
   const dadoDeus = lancarDado(CONFIG.dadoDoDeus);
-  const lances = cartas.map((carta) => ({ carta, valor: lancarDado(carta.dado) }));
+  const lances = cartas
+    .flatMap((carta) => Array(dadosPorCarta(partida)).fill(carta))
+    .map((carta) => ({ carta, valor: lancarDado(carta.dado) }));
   const aceita = lances.some((lance) => ofertaVence(lance.valor, dadoDeus));
   const resumo = lances.map(({ carta, valor }) => `${carta.nome} (D${carta.dado}: ${valor})`).join(" + ");
 
-  partida.oferenda = { deus: altar.deus, lances, dadoDeus, aceita };
+  const pedras = aceita ? pedrasPorBencao(partida) : 0;
+  partida.oferenda = { deus: altar.deus, lances, dadoDeus, aceita, pedras };
   partida.aviso = `${jogador.nome} ofereceu ${resumo}. ${altar.deus.nome} tirou ${dadoDeus}. `
     + `Oferenda ${aceita ? "aceita" : "recusada"}.`;
   if (aceita) {
@@ -496,7 +513,8 @@ function escolherPedra(partida, hieroglifo) {
   const jogador = jogadorDaVez(partida);
   jogador.pedras.push(hieroglifo);
   partida.aviso += ` ${jogador.nome} recebeu a pedra ${hieroglifo}.`;
-  partida.fase = "fim";
+  partida.oferenda.pedras -= 1;
+  if (partida.oferenda.pedras === 0) partida.fase = "fim";
   return true;
 }
 
@@ -526,6 +544,151 @@ function fugir(partida) {
   return true;
 }
 
+// ---------- Itens ----------
+
+// Adversários na mesma casa ou na casa ao lado.
+function adversariosAdjacentes(partida) {
+  const jogador = jogadorDaVez(partida);
+  return partida.jogadores.filter((j) => j !== jogador && Math.abs(j.posicao - jogador.posicao) <= 1);
+}
+
+// Colar e Espelho só servem antes da interação do turno.
+function impedimentoDeOferenda(partida) {
+  const podeInteragir = ["dado", "mover", "interagir"].includes(partida.fase) && !partida.andarEEncerrar;
+  return podeInteragir ? "" : "Você não pode mais fazer oferendas neste turno.";
+}
+
+const semRepetir = (lista) => [...new Set(lista)];
+
+// Efeito de cada item, pelo nome usado em config.js:
+//   impedimento(partida, jogador): motivo para não poder usar agora, ou "" se puder
+//   opcoes(partida, jogador): escolhas possíveis, [{ texto, ... }]; ausente se não há escolha
+//   usar(partida, jogador, opcao): aplica o efeito e retorna o que aconteceu
+const EFEITOS = {
+  Amuleto: {
+    impedimento: (partida) => (mumiaParalisada(partida) || partida.mumia.amuleto ? "A múmia já está paralisada nesta rodada." : ""),
+    usar(partida) {
+      partida.mumia.amuleto = true;
+      return "A múmia não anda nesta rodada.";
+    },
+  },
+
+  Vaso: {
+    impedimento: (partida, jogador) => (jogador.imune ? "Você já está imune nesta rodada." : ""),
+    usar(partida, jogador) {
+      jogador.imune = true;
+      return "Está imune à múmia nesta rodada.";
+    },
+  },
+
+  Anel: {
+    impedimento: (partida, jogador) => (jogador.preso > 0 && jogador.presoPor === "mumia" ? "" : "Só serve se você estiver paralisado pela múmia."),
+    usar(partida, jogador) {
+      jogador.preso = 0;
+      jogador.presoPor = null;
+      partida.dado = lancarDado(CONFIG.dadoDoAnel);
+      partida.andarEEncerrar = true;
+      partida.fase = "mover";
+      return `Está livre da múmia e tirou ${partida.dado} para andar.`;
+    },
+  },
+
+  Colar: {
+    impedimento: impedimentoDeOferenda,
+    usar(partida) {
+      partida.colar = true;
+      return "Nesta rodada, uma oferenda aceita rende dois hieróglifos.";
+    },
+  },
+
+  Punhal: {
+    impedimento: () => "Nenhum jogador com itens na sua casa ou em casa adjacente.",
+    opcoes: (partida) => adversariosAdjacentes(partida)
+      .filter((alvo) => alvo.mao.length > 0)
+      .map((alvo) => ({ texto: `Roubar de ${alvo.nome}`, alvo })),
+    usar(partida, jogador, { alvo }) {
+      const [roubada] = embaralhar(alvo.mao);
+      alvo.mao = alvo.mao.filter((c) => c !== roubada);
+      jogador.mao.push(roubada);
+      partida.cartaNova = roubada.id;
+      return `Roubou um item de ${alvo.nome}.`;
+    },
+  },
+
+  Espelho: {
+    impedimento: impedimentoDeOferenda,
+    usar(partida) {
+      partida.espelho = true;
+      return "Nesta rodada, a oferenda lança o dobro de dados.";
+    },
+  },
+
+  Máscara: {
+    impedimento: () => "Nenhum jogador com hieróglifos na sua casa ou em casa adjacente.",
+    opcoes: (partida) => adversariosAdjacentes(partida)
+      .flatMap((alvo) => semRepetir(alvo.pedras)
+        .map((pedra) => ({ texto: `${pedra}, de ${alvo.nome}`, alvo, pedra }))),
+    usar(partida, jogador, { alvo, pedra }) {
+      alvo.pedras.splice(alvo.pedras.indexOf(pedra), 1);
+      jogador.pedras.push(pedra);
+      return `Roubou a pedra ${pedra} de ${alvo.nome}.`;
+    },
+  },
+
+  Cetro: {
+    impedimento: () => "Todos os adversários já estão paralisados.",
+    opcoes: (partida, jogador) => partida.jogadores
+      .filter((alvo) => alvo !== jogador && alvo.preso === 0)
+      .map((alvo) => ({ texto: `Paralisar ${alvo.nome}`, alvo })),
+    usar(partida, jogador, { alvo }) {
+      prender(alvo, 1, "cetro");
+      return `${alvo.nome} perde a próxima vez.`;
+    },
+  },
+
+  Coroa: {
+    impedimento: () => "Você não tem hieróglifos repetidos.",
+    opcoes: (partida, jogador) => semRepetir(jogador.pedras.filter((p, i) => jogador.pedras.indexOf(p) !== i))
+      .flatMap((sai) => CONFIG.hieroglifos
+        .filter((entra) => entra !== sai)
+        .map((entra) => ({ texto: `${sai} por ${entra}`, sai, entra }))),
+    usar(partida, jogador, { sai, entra }) {
+      jogador.pedras[jogador.pedras.lastIndexOf(sai)] = entra;
+      return `Trocou a pedra ${sai} por ${entra}.`;
+    },
+  },
+};
+
+function opcoesDoItem(partida, carta) {
+  return EFEITOS[carta.nome].opcoes?.(partida, jogadorDaVez(partida)) ?? null;
+}
+
+// Motivo para o jogador da vez não poder usar a carta agora, ou "" se puder.
+// O item pode ser usado em qualquer momento do próprio turno, além da interação.
+function impedimentoDoItem(partida, carta) {
+  if (!["dado", "mover", "interagir", "fim", "preso"].includes(partida.fase)) return "Escolha a pedra antes de usar um item.";
+  if (partida.itensUsados >= CONFIG.itensPorTurno) return "Você já usou um item neste turno.";
+  const opcoes = opcoesDoItem(partida, carta);
+  if (opcoes && opcoes.length > 0) return "";
+  return EFEITOS[carta.nome].impedimento(partida, jogadorDaVez(partida));
+}
+
+// Usa e descarta a carta. "indice" escolhe uma das opções, quando houver.
+function usarItem(partida, idDaCarta, indice) {
+  const jogador = jogadorDaVez(partida);
+  const carta = jogador.mao.find((c) => c.id === idDaCarta);
+  if (!carta || impedimentoDoItem(partida, carta)) return false;
+  const opcoes = opcoesDoItem(partida, carta);
+  if (opcoes && !opcoes[indice]) return false;
+
+  jogador.mao = jogador.mao.filter((c) => c !== carta);
+  partida.descarte.push(carta);
+  partida.itensUsados += 1;
+  const resultado = EFEITOS[carta.nome].usar(partida, jogador, opcoes?.[indice]);
+  partida.aviso = `${jogador.nome} usou ${carta.nome}. ${resultado}`;
+  return true;
+}
+
 // ---------- Múmia ----------
 
 function mumiaParalisada(partida) {
@@ -537,6 +700,13 @@ function mumiaParalisada(partida) {
 function moverMumia(partida) {
   if (!CONFIG.mumiaAtiva || mumiaParalisada(partida)) return [];
   const { mumia } = partida;
+
+  if (mumia.amuleto) {
+    mumia.amuleto = false;
+    mumia.dado = null;
+    partida.aviso = "O Amuleto manteve a múmia paralisada nesta rodada.";
+    return [];
+  }
 
   // Conta também quem acabou de cumprir a última rodada preso.
   if (partida.jogadores.every((j) => j.preso > 0 || j.passouPreso)) {
@@ -555,11 +725,15 @@ function moverMumia(partida) {
   }
   partida.aviso = `A múmia tirou ${mumia.dado} e foi para a casa ${mumia.posicao}.`;
 
-  // Alcança quem está em qualquer casa percorrida. Quem já está preso não recomeça a contagem.
-  const alcancados = partida.jogadores.filter((j) => j.preso === 0 && caminho.includes(j.posicao));
+  // Alcança quem está em qualquer casa percorrida. Quem já está preso por ela não recomeça a contagem.
+  const noCaminho = partida.jogadores.filter((j) => caminho.includes(j.posicao));
+  const alcancados = noCaminho.filter((j) => !j.imune && (j.preso === 0 || j.presoPor === "cetro"));
   for (const jogador of alcancados) {
-    jogador.preso = CONFIG.rodadasPresoPelaMumia;
+    prender(jogador, CONFIG.rodadasPresoPelaMumia, "mumia");
     partida.aviso += ` Alcançou ${jogador.nome}, que fica parado por ${jogador.preso} rodadas.`;
+  }
+  for (const jogador of noCaminho.filter((j) => j.imune)) {
+    partida.aviso += ` ${jogador.nome} estava imune.`;
   }
   orientarMumia(partida);
   return caminho;
@@ -576,11 +750,16 @@ function encerrarTurno(partida) {
   partida.vez = (partida.vez + 1) % partida.jogadores.length;
   if (partida.vez === 0) {
     caminhoDaMumia = moverMumia(partida);
+    for (const j of partida.jogadores) j.imune = false;
     partida.rodada += 1;
   }
   partida.fase = jogadorDaVez(partida).preso > 0 ? "preso" : "dado";
   partida.dado = null;
   partida.cartaNova = null;
   partida.oferenda = null;
+  partida.itensUsados = 0;
+  partida.colar = false;
+  partida.espelho = false;
+  partida.andarEEncerrar = false;
   return caminhoDaMumia;
 }

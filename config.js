@@ -28,12 +28,20 @@ const CONFIG = {
   hieroglifos: ["Sol", "Água", "Olho", "Ankh", "Pena", "Pilar", "Pão", "Casa"],
 
   // Baralho de tesouros: 66 cartas. "dado" é o dado da oferenda.
-  raridades: [
-    { nome: "Comum",      dado: 4,  valor: 50,  cartas: 28, tesouros: ["Amuleto", "Vaso", "Anel"] },
-    { nome: "Incomum",    dado: 6,  valor: 100, cartas: 19, tesouros: ["Colar", "Punhal", "Espelho"] },
-    { nome: "Rara",       dado: 8,  valor: 150, cartas: 14, tesouros: ["Máscara", "Cetro"] },
-    { nome: "Muito rara", dado: 10, valor: 250, cartas: 5,  tesouros: ["Coroa"] },
+  // O que cada efeito faz está programado em game.js, em EFEITOS, com o mesmo nome do item.
+  itens: [
+    { nome: "Amuleto", raridade: "Comum",      dado: 4,  valor: 50,  cartas: 10, texto: "A múmia fica paralisada por 1 rodada." },
+    { nome: "Vaso",    raridade: "Comum",      dado: 4,  valor: 50,  cartas: 9,  texto: "Você está imune à múmia nessa rodada." },
+    { nome: "Anel",    raridade: "Comum",      dado: 4,  valor: 50,  cartas: 9,  texto: "Se estiver paralisado pela múmia, volte a andar. Ainda nessa rodada, você pode andar 1D4. Encerre o turno." },
+    { nome: "Colar",   raridade: "Incomum",    dado: 6,  valor: 100, cartas: 7,  texto: "Nessa rodada, ao fazer uma oferenda, escolha dois hieróglifos (podem ser iguais). Só vale se a oferenda for aceita." },
+    { nome: "Punhal",  raridade: "Incomum",    dado: 6,  valor: 100, cartas: 6,  texto: "Roube um item aleatório de um jogador na sua casa, ou em uma casa adjacente." },
+    { nome: "Espelho", raridade: "Incomum",    dado: 6,  valor: 100, cartas: 6,  texto: "Nessa rodada, ao fazer uma oferenda, cada tesouro oferecido lança dois dados, e vale o melhor de todos." },
+    { nome: "Máscara", raridade: "Rara",       dado: 8,  valor: 150, cartas: 7,  texto: "Roube um hieróglifo à sua escolha de um jogador na sua casa, ou em uma casa adjacente." },
+    { nome: "Cetro",   raridade: "Rara",       dado: 8,  valor: 150, cartas: 7,  texto: "Escolha um jogador para perder sua próxima vez. Caso ele já tenha jogado nesta rodada, ele perde a da rodada seguinte." },
+    { nome: "Coroa",   raridade: "Muito rara", dado: 10, valor: 250, cartas: 5,  texto: "Se tiver hieróglifos repetidos, troque um deles por qualquer outro." },
   ],
+  itensPorTurno: 1,
+  dadoDoAnel: 4,
 
   // Fuga: igual em todas as escadas
   ouroParaFugir: 500,
