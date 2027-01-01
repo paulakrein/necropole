@@ -305,6 +305,16 @@ function lancarMovimento(partida) {
   partida.fase = "mover";
 }
 
+function mumiaEm(partida, posicao) {
+  return CONFIG.mumiaAtiva && partida.mumia.posicao === posicao;
+}
+
+// O peão passou pela casa da múmia, sem contar a casa de onde saiu.
+function cruzouMumia(partida, origem, destino) {
+  const m = partida.mumia.posicao;
+  return CONFIG.mumiaAtiva && ((origem < m && m < destino) || (destino < m && m < origem));
+}
+
 // Casas onde o peão pode parar com o dado atual.
 function destinos(partida) {
   if (partida.fase !== "mover") return [];
@@ -350,8 +360,26 @@ function camarasDoAltar(altar) {
 
 function mover(partida, destino) {
   if (!destinos(partida).includes(destino)) return false;
-  jogadorDaVez(partida).posicao = destino;
+  const jogador = jogadorDaVez(partida);
+  const origem = jogador.posicao;
+  jogador.posicao = destino;
+  // Quem cruza a múmia a atrai: ela passa a andar na direção desse jogador.
+  if (cruzouMumia(partida, origem, destino)) {
+    const sentido = Math.sign(destino - partida.mumia.posicao);
+    partida.aviso = sentido === partida.mumia.sentido
+      ? `${jogador.nome} cruzou com a múmia, que já ia na direção dele.`
+      : `${jogador.nome} cruzou com a múmia, e ela mudou de direção.`;
+    partida.mumia.sentido = sentido;
+  }
   if (CONFIG.reporAoEsvaziarCamara) reporCamarasVazias(partida);
+
+  // Parar na casa da múmia prende o jogador, que também não interage neste turno.
+  if (mumiaEm(partida, destino)) {
+    jogador.preso = CONFIG.rodadasPresoPelaMumia;
+    partida.aviso = `${jogador.nome} parou na casa da múmia e fica parado por ${jogador.preso} rodadas.`;
+    partida.fase = "fim";
+    return true;
+  }
   partida.fase = "interagir";
   return true;
 }
