@@ -277,6 +277,7 @@ function novaPartida(numeroDeJogadores) {
       mao: [],     // secreta
       pedras: [],  // pública
       preso: 0,    // rodadas que ainda fica parado por causa da múmia
+      passouPreso: false, // não jogou nesta rodada por estar preso
     })),
     altares: montarAltares(),
     senhas: montarSenhas(), // secretas: consulte só por verSenha()
@@ -313,6 +314,21 @@ function mumiaEm(partida, posicao) {
 function cruzouMumia(partida, origem, destino) {
   const m = partida.mumia.posicao;
   return CONFIG.mumiaAtiva && ((origem < m && m < destino) || (destino < m && m < origem));
+}
+
+// Com todos os jogadores do mesmo lado, a múmia se volta para eles.
+// Quem está na casa dela não conta. Com jogadores dos dois lados, ela mantém o sentido.
+function orientarMumia(partida) {
+  if (!CONFIG.mumiaAtiva) return;
+  const { mumia } = partida;
+  const lados = new Set(
+    partida.jogadores.map((j) => Math.sign(j.posicao - mumia.posicao)).filter((lado) => lado !== 0),
+  );
+  if (lados.size !== 1) return;
+  const [sentido] = lados;
+  if (sentido === mumia.sentido) return;
+  mumia.sentido = sentido;
+  partida.aviso = `${partida.aviso} A múmia se voltou para os jogadores.`.trim();
 }
 
 // Casas onde o peão pode parar com o dado atual.
@@ -363,6 +379,7 @@ function mover(partida, destino) {
   const jogador = jogadorDaVez(partida);
   const origem = jogador.posicao;
   jogador.posicao = destino;
+  partida.aviso = "";
   // Quem cruza a múmia a atrai: ela passa a andar na direção desse jogador.
   if (cruzouMumia(partida, origem, destino)) {
     const sentido = Math.sign(destino - partida.mumia.posicao);
@@ -377,9 +394,11 @@ function mover(partida, destino) {
   if (mumiaEm(partida, destino)) {
     jogador.preso = CONFIG.rodadasPresoPelaMumia;
     partida.aviso = `${jogador.nome} parou na casa da múmia e fica parado por ${jogador.preso} rodadas.`;
+    orientarMumia(partida);
     partida.fase = "fim";
     return true;
   }
+  orientarMumia(partida);
   partida.fase = "interagir";
   return true;
 }
@@ -518,6 +537,14 @@ function mumiaParalisada(partida) {
 function moverMumia(partida) {
   if (!CONFIG.mumiaAtiva || mumiaParalisada(partida)) return [];
   const { mumia } = partida;
+
+  // Conta também quem acabou de cumprir a última rodada preso.
+  if (partida.jogadores.every((j) => j.preso > 0 || j.passouPreso)) {
+    mumia.dado = null;
+    partida.aviso = "Todos estão congelados: a múmia ficou parada.";
+    return [];
+  }
+
   mumia.dado = lancarDado(CONFIG.dadoDaMumia);
   const caminho = [];
   for (let passo = 0; passo < mumia.dado; passo++) {
@@ -534,6 +561,7 @@ function moverMumia(partida) {
     jogador.preso = CONFIG.rodadasPresoPelaMumia;
     partida.aviso += ` Alcançou ${jogador.nome}, que fica parado por ${jogador.preso} rodadas.`;
   }
+  orientarMumia(partida);
   return caminho;
 }
 
@@ -541,7 +569,9 @@ function moverMumia(partida) {
 // Retorna o caminho da múmia (vazio se ela não andou).
 function encerrarTurno(partida) {
   if (!["interagir", "fim", "preso"].includes(partida.fase)) return [];
-  if (partida.fase === "preso") jogadorDaVez(partida).preso -= 1;
+  const jogador = jogadorDaVez(partida);
+  jogador.passouPreso = partida.fase === "preso";
+  if (jogador.passouPreso) jogador.preso -= 1;
   let caminhoDaMumia = [];
   partida.vez = (partida.vez + 1) % partida.jogadores.length;
   if (partida.vez === 0) {
