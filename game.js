@@ -285,6 +285,7 @@ function novaPartida(numeroDeJogadores) {
     aviso: "",       // último acontecimento, visível para todos
     cartaNova: null, // id da carta comprada neste turno
     tumbas: montarTumbas(),
+    mumia: { posicao: 0, sentido: 1, dado: null }, // sentido: 1 vai, -1 volta
   };
 }
 
@@ -315,23 +316,40 @@ function destinos(partida) {
     .sort((a, b) => a - b);
 }
 
-// Devolve os tesouros de toda câmara sem jogadores.
-function reporTesouros(partida) {
-  const ocupadas = new Set(partida.jogadores.map((j) => camaraDaPosicao(j.posicao)));
+// Devolve os tesouros já retirados das câmaras escolhidas. Retorna quantos voltaram.
+function reporTesouros(partida, escolherCamara) {
   let repostos = 0;
   for (const [id, tumba] of montarTumbas()) {
-    if (!ocupadas.has(tumba.camara) && !partida.tumbas.has(id)) {
+    if (escolherCamara(tumba.camara) && !partida.tumbas.has(id)) {
       partida.tumbas.set(id, tumba);
       repostos += 1;
     }
   }
-  if (repostos > 0) partida.aviso = "A câmara ficou vazia, e seus tesouros foram repostos.";
+  return repostos;
+}
+
+function reporCamarasVazias(partida) {
+  const ocupadas = new Set(partida.jogadores.map((j) => camaraDaPosicao(j.posicao)));
+  if (reporTesouros(partida, (camara) => !ocupadas.has(camara)) > 0) {
+    partida.aviso = "A câmara ficou vazia, e seus tesouros foram repostos.";
+  }
+}
+
+// Câmaras vizinhas a um altar: as de centro mais próximo.
+function camarasDoAltar(altar) {
+  const distancia = (camara) => {
+    const [l, c] = TRAJETO[camara * 4];
+    return Math.hypot(l - altar.linha, c - altar.coluna);
+  };
+  return Array.from({ length: ULTIMA_CASA / 4 + 1 }, (_, camara) => camara)
+    .sort((a, b) => distancia(a) - distancia(b))
+    .slice(0, CONFIG.camarasRepostasPorBencao);
 }
 
 function mover(partida, destino) {
   if (!destinos(partida).includes(destino)) return false;
   jogadorDaVez(partida).posicao = destino;
-  if (CONFIG.reporTesouros) reporTesouros(partida);
+  if (CONFIG.reporAoEsvaziarCamara) reporCamarasVazias(partida);
   partida.fase = "interagir";
   return true;
 }
@@ -414,6 +432,12 @@ function ofertar(partida, idDoAltar, idsDasCartas) {
   partida.oferenda = { deus: altar.deus, lances, dadoDeus, aceita };
   partida.aviso = `${jogador.nome} ofereceu ${resumo}. ${altar.deus.nome} tirou ${dadoDeus}. `
     + `Oferenda ${aceita ? "aceita" : "recusada"}.`;
+  if (aceita) {
+    const vizinhas = camarasDoAltar(altar);
+    if (reporTesouros(partida, (camara) => vizinhas.includes(camara)) > 0) {
+      partida.aviso += " Os tesouros das câmaras vizinhas voltaram.";
+    }
+  }
   partida.fase = aceita ? "pedra" : "fim";
   return true;
 }
@@ -453,12 +477,48 @@ function fugir(partida) {
   return true;
 }
 
+// ---------- Múmia ----------
+
+function mumiaParalisada(partida) {
+  return partida.rodada <= CONFIG.rodadasParalisada;
+}
+
+// Lança o dado da múmia e a move. No fim do trajeto ela inverte o sentido e
+// gasta os passos que sobraram. Retorna as casas percorridas, em ordem.
+function moverMumia(partida) {
+  if (!CONFIG.mumiaAtiva || mumiaParalisada(partida)) return [];
+  const { mumia } = partida;
+  mumia.dado = lancarDado(CONFIG.dadoDaMumia);
+  const caminho = [];
+  for (let passo = 0; passo < mumia.dado; passo++) {
+    mumia.posicao += mumia.sentido;
+    caminho.push(mumia.posicao);
+    if (mumia.posicao === ULTIMA_CASA) mumia.sentido = -1;
+    if (mumia.posicao === 0) mumia.sentido = 1;
+  }
+  partida.aviso = `A múmia tirou ${mumia.dado} e foi para a casa ${mumia.posicao}.`;
+
+  // O efeito do encontro ainda não foi definido: por enquanto, só o aviso.
+  const alcancados = partida.jogadores.filter((j) => caminho.includes(j.posicao));
+  if (alcancados.length) {
+    partida.aviso += ` Ela alcançou: ${alcancados.map((j) => j.nome).join(", ")}.`;
+  }
+  return caminho;
+}
+
+// Passa a vez. Depois do último jogador, a múmia anda e começa outra rodada.
+// Retorna o caminho da múmia (vazio se ela não andou).
 function encerrarTurno(partida) {
-  if (!["interagir", "fim"].includes(partida.fase)) return;
+  if (!["interagir", "fim"].includes(partida.fase)) return [];
+  let caminhoDaMumia = [];
   partida.vez = (partida.vez + 1) % partida.jogadores.length;
-  if (partida.vez === 0) partida.rodada += 1;
+  if (partida.vez === 0) {
+    caminhoDaMumia = moverMumia(partida);
+    partida.rodada += 1;
+  }
   partida.fase = "dado";
   partida.dado = null;
   partida.cartaNova = null;
   partida.oferenda = null;
+  return caminhoDaMumia;
 }

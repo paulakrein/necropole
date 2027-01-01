@@ -151,7 +151,19 @@ function criarPeoes() {
   document.getElementById("camada-peoes").innerHTML = (partida?.jogadores ?? []).map((_, i) => `
     <g class="peao peao-${i + 1}" id="peao-${i}">
       <circle r="12"/><text y="1">${i + 1}</text>
-    </g>`).join("");
+    </g>`).join("") + (partida && CONFIG.mumiaAtiva ? `
+    <g class="peao mumia" id="mumia">
+      <path d="M0 -13L13 0L0 13L-13 0Z"/><text y="1">M</text>
+    </g>` : "");
+}
+
+// A múmia fica no meio da casa; os jogadores, nos cantos.
+function posicionarMumia(posicao) {
+  const mumia = document.getElementById("mumia");
+  if (!mumia) return;
+  const [l, c] = TRAJETO[posicao];
+  mumia.style.transform = `translate(${canto(c) + 30}px, ${canto(l) + 30}px)`;
+  mumia.classList.toggle("andando", animando);
 }
 
 // Cada peão tem um canto próprio dentro da casa, para nunca ficarem sobrepostos.
@@ -205,17 +217,15 @@ function acoesDaFase() {
     return `<button class="principal" data-acao="lancar">Lançar D${CONFIG.dadoMovimento}</button>${parar}`;
   }
   if (partida.fase === "mover") {
-    const botoes = destinos(partida).map((p) => {
-      const passos = Math.abs(p - posicao);
-      return `<button data-acao="mover" data-valor="${p}">${p > posicao ? "Avançar" : "Recuar"} ${passos}</button>`;
-    });
-    // Sem casas suficientes para um dos lados, o botão aparece desativado.
-    if (CONFIG.movimentoExato) {
-      const dado = partida.dado;
-      if (CONFIG.podeRecuar && posicao - dado < 0) botoes.unshift(`<button disabled>Recuar ${dado}</button>`);
-      if (posicao + dado > ULTIMA_CASA) botoes.push(`<button disabled>Avançar ${dado}</button>`);
-    }
-    return botoes.join("") + parar;
+    const grupo = (titulo, casas) => (casas.length === 0 ? "" : `
+      <div class="passos"><span>${titulo}</span>${casas.map((p) => {
+        const passos = Math.abs(p - posicao);
+        return `<button data-acao="mover" data-valor="${p}" aria-label="${titulo} ${passos}">${passos}</button>`;
+      }).join("")}</div>`);
+    const casas = destinos(partida);
+    return grupo("Avançar", casas.filter((p) => p > posicao))
+      + grupo("Recuar", casas.filter((p) => p < posicao).reverse())
+      + parar;
   }
   if (partida.fase === "pedra") {
     return partida.oferenda.deus.hieroglifos
@@ -247,6 +257,15 @@ function painelDaVitoria() {
     <button class="principal" data-acao="reiniciar">Nova partida</button>`;
 }
 
+function situacaoDaMumia() {
+  const { posicao, sentido, dado } = partida.mumia;
+  if (mumiaParalisada(partida)) {
+    const faltam = CONFIG.rodadasParalisada - partida.rodada + 1;
+    return `paralisada · ${faltam} ${faltam === 1 ? "rodada" : "rodadas"}`;
+  }
+  return `${dado ? `D${CONFIG.dadoDaMumia}: ${dado} · ` : ""}${sentido > 0 ? "indo" : "voltando"} · casa ${posicao}`;
+}
+
 function painelDaPartida() {
   const lista = partida.jogadores.map((j, i) => `
     <li class="${i === partida.vez ? "ativo" : ""}">
@@ -265,7 +284,7 @@ function painelDaPartida() {
     ${escadaEmFrente(partida) && !animando ? `<button class="largo" data-acao="verSenha">Ver senha da escada (secreta)</button>` : ""}
     <button class="largo" data-acao="verDeuses">Ver deuses</button>
     <p class="aviso" aria-live="polite">${partida.aviso}</p>
-    <ul class="jogadores">${lista}</ul>
+    <ul class="jogadores">${lista}${CONFIG.mumiaAtiva ? `<li><span>Múmia</span><span>${situacaoDaMumia()}</span></li>` : ""}</ul>
     <button class="discreto" data-acao="reiniciar">Nova partida</button>`;
 }
 
@@ -414,7 +433,11 @@ function atualizar() {
   else if (partida.fase === "vitoria") elPainel.innerHTML = painelDaVitoria();
   else elPainel.innerHTML = painelDaPartida();
   desenharDestaques();
-  if (partida && !animando) posicionarPeoes(partida.jogadores.map((j) => j.posicao));
+  if (partida && !animando) {
+    desenharTumbas(partida.tumbas);
+    posicionarPeoes(partida.jogadores.map((j) => j.posicao));
+    posicionarMumia(partida.mumia.posicao);
+  }
 }
 
 // ---------- Ações ----------
@@ -435,12 +458,21 @@ async function moverPeao(destino) {
     await esperar(PASSO_MS);
   }
   animando = false;
-  desenharTumbas(partida.tumbas);
   atualizar();
 }
 
-function explorarTumba(id) {
-  if (explorar(partida, id)) desenharTumbas(partida.tumbas);
+async function passarVez() {
+  const caminho = encerrarTurno(partida);
+  if (caminho.length) {
+    animando = true;
+    atualizar();
+    for (const posicao of caminho) {
+      posicionarMumia(posicao);
+      await esperar(PASSO_MS * 2);
+    }
+    animando = false;
+  }
+  atualizar();
 }
 
 const ACOES = {
@@ -455,13 +487,12 @@ const ACOES = {
   },
   lancar() { lancarMovimento(partida); },
   parar() { ficarParado(partida); },
-  explorar() { explorarTumba(tumbasAoAlcance(partida)[0].id); },
+  explorar() { explorar(partida, tumbasAoAlcance(partida)[0].id); },
   verMao() { abrirMao(); },
   verSenha() { abrirSenha(); },
   verDeuses() { abrirDeuses(); },
   abrirAltar(id) { abrirAltar(id); },
   pegarPedra(nome) { escolherPedra(partida, nome); },
-  encerrar() { encerrarTurno(partida); },
   reiniciar() {
     if (partida.fase !== "vitoria" && !confirm("Encerrar esta partida e começar outra?")) return;
     partida = null;
@@ -479,6 +510,10 @@ elPainel.addEventListener("click", (evento) => {
     moverPeao(Number(valor));
     return;
   }
+  if (acao === "encerrar") {
+    passarVez();
+    return;
+  }
   ACOES[acao](valor);
   atualizar();
 });
@@ -492,7 +527,7 @@ elTabuleiro.addEventListener("click", (evento) => {
 
   const tumba = evento.target.closest("[data-tumba]");
   if (tumba && !animando) {
-    explorarTumba(tumba.dataset.tumba);
+    explorar(partida, tumba.dataset.tumba);
     atualizar();
   }
 });

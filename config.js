@@ -5,17 +5,23 @@ const CONFIG = {
   jogadoresMaximo: 4,
 
   // Movimento
-  dadoMovimento: 4,        // 4 = D4
+  dadoMovimento: 6,        // 6 = D6
   movimentoExato: false,   // true: anda o valor exato; false: anda até o valor
-  podeRecuar: false,       // no movimento comum, o peão só anda para frente
+  podeRecuar: true,        // false: o peão só anda para frente
   podeFicarParado: true,   // o jogador pode abrir mão do movimento
 
   // Onde ficam os tesouros
   tumbasNosQuadrados: false,
   tumbasNosTriangulos: true,
 
-  // Os tesouros de uma câmara voltam quando o último jogador sai dela
-  reporTesouros: true,
+  // Quando os tesouros voltam ao tabuleiro
+  camarasRepostasPorBencao: 3,  // câmaras vizinhas ao altar; 0 desliga
+  reporAoEsvaziarCamara: false, // true: também quando o último jogador sai da câmara
+
+  // Múmia: sai do início e anda ao fim de cada rodada, indo e voltando pelo trajeto
+  mumiaAtiva: true,
+  dadoDaMumia: 4,
+  rodadasParalisada: 3,
 
   // Hieróglifos do jogo (os desenhos ficam em script.js, com os mesmos nomes)
   hieroglifos: ["Sol", "Água", "Olho", "Ankh", "Pena", "Pilar", "Pão", "Casa"],

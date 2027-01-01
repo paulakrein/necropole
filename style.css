@@ -55,6 +55,9 @@ button {
   font: inherit;
   cursor: pointer;
 }
+.passos { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; width: 100%; }
+.passos span { grid-column: 1 / -1; }
+.passos button { padding: 8px 0; }
 button:hover { background: var(--fundo); }
 button:disabled { opacity: 0.4; cursor: not-allowed; }
 button.principal,
@@ -216,6 +219,8 @@ button:focus-visible { outline: 3px solid var(--inicio); outline-offset: 2px; }
 .peao-3 text { fill: #ffffff; }
 .peao-4 circle { fill: #d2d2d2; }
 .peao-4 text { fill: #111111; }
+.mumia path { fill: #111111; stroke: #ffffff; stroke-width: 2; }
+.mumia text { fill: #ffffff; font-size: 13px; }
 .peao.da-vez circle { stroke-width: 4; }
 
 @media (prefers-reduced-motion: reduce) {
